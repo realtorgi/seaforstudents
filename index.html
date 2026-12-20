@@ -177,9 +177,15 @@
         <!-- 상단 배너 -->
         <section class="rounded-2xl bg-gradient-to-r from-indigo-900/90 via-purple-900/90 to-slate-900 border border-indigo-500/30 text-white p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div class="text-[11px] font-semibold text-indigo-200 mb-1">데이터 통합 관리 · 자동 저장(브라우저)</div>
+            <div class="flex flex-wrap items-center gap-2 mb-1">
+              <span id="cloud-status-badge" class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                <span id="cloud-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                <span id="cloud-status-text">클라우드 연결 중...</span>
+              </span>
+              <span id="cloud-last-sync" class="text-[10px] text-indigo-200/80"></span>
+            </div>
             <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">중등부 · 고등부 모의고사 &amp; 내신고사 통합 관리</h1>
-            <p class="text-xs text-slate-200/80 mt-1">입력·수정한 자료는 학생 체크인 화면에 즉시 반영되며, JSON 파일로 백업·복원할 수 있습니다.</p>
+            <p class="text-xs text-slate-200/80 mt-1">입력·수정한 자료는 Firebase 클라우드를 통해 모든 학생·학부모 스마트폰에 실시간으로 반영됩니다.</p>
           </div>
           <div class="flex flex-wrap gap-2 shrink-0">
             <button id="add-student-btn" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition">
@@ -383,6 +389,9 @@
 
     function saveStudents() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STUDENTS)); } catch (e) {}
+      if (typeof window.saveSeaCloud === 'function') {
+        window.saveSeaCloud(STUDENTS, state.memosByStudent);
+      }
     }
 
     let STUDENTS = loadStudents();
@@ -704,7 +713,7 @@
           if (!state.memosByStudent[s.id]) state.memosByStudent[s.id] = [];
           state.memosByStudent[s.id].unshift({ date: '오늘', author: `${s.name} 학생/학부모`, note: txt });
           inp.value = '';
-          showToast('메모가 저장되었습니다.');
+          saveStudents(); showToast('메모가 클라우드에 저장되었습니다.');
           renderPortal();
         });
       }
@@ -939,8 +948,116 @@
       if (saved === 'light') state.darkMode = false;
       else if (saved === 'dark') state.darkMode = true;
     } catch (e) {}
+    window.setSeaCloudStatus = (mode, text, timeStr = '') => {
+      const badge = document.getElementById('cloud-status-badge');
+      const dot = document.getElementById('cloud-status-dot');
+      const lbl = document.getElementById('cloud-status-text');
+      const last = document.getElementById('cloud-last-sync');
+      if (!badge || !dot || !lbl) return;
+      lbl.textContent = text;
+      if (last) last.textContent = timeStr ? `최근 동기화 ${timeStr}` : '';
+      if (mode === 'ok') {
+        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+      } else if (mode === 'warn') {
+        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-300';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/30';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400';
+      }
+    };
+
+    window.applySeaCloudData = (list, memos) => {
+      if (Array.isArray(list)) {
+        STUDENTS = list;
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STUDENTS)); } catch (e) {}
+      }
+      if (memos && typeof memos === 'object') {
+        state.memosByStudent = memos;
+      }
+      if (!document.getElementById('teacher-screen').classList.contains('hidden')) {
+        renderTeacherMode();
+      } else if (!document.getElementById('portal-screen').classList.contains('hidden') && state.currentStudentId) {
+        const exists = STUDENTS.some(s => s.id === state.currentStudentId);
+        if (exists) renderPortal();
+      }
+    };
+
+    window.getSeaLocalPayload = () => ({
+      list: STUDENTS,
+      memos: state.memosByStudent
+    });
+
     applyTheme();
     refreshIcons();
+  </script>
+
+  <!-- Firebase Firestore 실시간 동기화 모듈 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAqt7XcyVddUc2qxYacgYgGKqbBlgeX1gM",
+      authDomain: "seaforstudents-64fed.firebaseapp.com",
+      projectId: "seaforstudents-64fed",
+      storageBucket: "seaforstudents-64fed.firebasestorage.app",
+      messagingSenderId: "665254265116",
+      appId: "1:665254265116:web:1b4e6a283f969052843ad9"
+    };
+
+    function nowTime() {
+      const d = new Date();
+      return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    try {
+      const app = initializeApp(firebaseConfig);
+      const db = getFirestore(app);
+      const docRef = doc(db, "sea_portal", "students_v1");
+
+      window.saveSeaCloud = async (list, memos) => {
+        try {
+          window.setSeaCloudStatus('warn', '클라우드 저장 중...');
+          await setDoc(docRef, {
+            list,
+            memos: memos || {},
+            updatedAt: new Date().toISOString()
+          });
+          window.setSeaCloudStatus('ok', '실시간 클라우드 동기화됨', nowTime());
+        } catch (err) {
+          console.error('Firestore 저장 오류:', err);
+          window.setSeaCloudStatus('err', '저장 실패 (로컬 저장됨)');
+        }
+      };
+
+      onSnapshot(docRef, async (snap) => {
+        if (!snap.exists()) {
+          // 최초 실행 시 현재 14명 기본 데이터를 클라우드에 자동 시드
+          const payload = window.getSeaLocalPayload ? window.getSeaLocalPayload() : null;
+          if (payload && Array.isArray(payload.list)) {
+            await window.saveSeaCloud(payload.list, payload.memos);
+          } else {
+            window.setSeaCloudStatus('ok', '실시간 클라우드 연결됨', nowTime());
+          }
+          return;
+        }
+        const data = snap.data();
+        if (window.applySeaCloudData) {
+          window.applySeaCloudData(data.list, data.memos);
+        }
+        window.setSeaCloudStatus('ok', '실시간 클라우드 동기화됨', nowTime());
+      }, (err) => {
+        console.error('Firestore 수신 오류:', err);
+        window.setSeaCloudStatus('err', '연결 오류 (로컬 모드)');
+      });
+    } catch (err) {
+      console.error('Firebase 초기화 오류:', err);
+      if (window.setSeaCloudStatus) {
+        window.setSeaCloudStatus('err', '로컬 모드 (클라우드 미연결)');
+      }
+    }
   </script>
 </body>
 </html>
