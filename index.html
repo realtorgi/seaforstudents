@@ -341,6 +341,7 @@
 
       const portalRef = doc(db, "artifacts", "sea-portal-default", "public", "data", "sea_portal", "main_state");
       const examRef = doc(db, "artifacts", "sea-portal-default", "public", "data", "sea_portal", "student_exams");
+      const portalStateRef = doc(db, "artifacts", "sea-portal-default", "public", "data", "sea_portal", "student_portal_state");
 
       onSnapshot(portalRef, (snap) => {
         if (!snap.exists()) return;
@@ -360,11 +361,26 @@
         window.renderCurrentStudentViews?.();
       }, () => {});
 
+      onSnapshot(portalStateRef, (snap) => {
+        if (!snap.exists()) return;
+        const remote = snap.data() || {};
+        window.applyRemotePortalState?.(remote);
+        document.getElementById("cloud-status-text").textContent = "클라우드 동기화 완료";
+      }, () => {});
+
       window.saveCloudExamRecords = async (recordsByKey) => {
         try {
           await setDoc(examRef, recordsByKey, { merge: true });
         } catch (e) {
           console.warn("클라우드 시험 저장 실패:", e);
+        }
+      };
+
+      window.saveCloudPortalState = async (payload) => {
+        try {
+          await setDoc(portalStateRef, payload, { merge: true });
+        } catch (e) {
+          console.warn("클라우드 포털 상태 저장 실패:", e);
         }
       };
     } catch (e) {
@@ -414,7 +430,32 @@
 
     function saveState() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      window.saveCloudPortalState?.({
+        pins: state.pins || {},
+        memos: state.memos || {},
+        tabs: state.tabs || DEFAULT_TABS,
+        updatedAt: new Date().toISOString()
+      });
     }
+
+    window.applyRemotePortalState = function (remote) {
+      if (!remote || typeof remote !== "object") return;
+      state.pins = { ...(state.pins || {}), ...(remote.pins || {}) };
+      state.memos = { ...(state.memos || {}), ...(remote.memos || {}) };
+      if (Array.isArray(remote.tabs) && remote.tabs.length) {
+        state.tabs = remote.tabs;
+      }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      if (currentUser) {
+        const key = userKey(currentUser.grade, currentUser.name);
+        const memoEl = document.getElementById("student-memo-input");
+        if (memoEl && document.activeElement !== memoEl) {
+          memoEl.value = state.memos[key] || "";
+        }
+        renderStudentTabsNav();
+        renderCurrentStudentViews();
+      }
+    };
 
     function userKey(grade, name) {
       return `${String(grade).trim()}|${String(name).trim()}`;
