@@ -28,7 +28,6 @@
 
   <!-- ==================== 1. 학생 로그인 화면 ==================== -->
   <div id="login-screen" class="min-h-screen flex flex-col bg-[#0B111E] text-slate-100">
-    <!-- 상단 바: 선생님 모드 / 라이트·다크 -->
     <header class="w-full max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
       <div class="flex items-center gap-2 text-xs font-bold text-slate-400">
         <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
@@ -44,7 +43,6 @@
       </div>
     </header>
 
-    <!-- 중앙 SEA 로고 & 검색형 로그인 바 -->
     <main class="flex-1 flex flex-col items-center justify-center px-4 pb-16">
       <div class="w-full max-w-2xl flex flex-col items-center text-center space-y-6">
         <div class="space-y-2">
@@ -106,12 +104,10 @@
         </div>
       </div>
 
-      <!-- 동적 탭 네비게이션 (기본 4개 + 선생님 모드 추가/숨김 반영) -->
       <nav id="student-tabs-nav" class="max-w-6xl mx-auto px-4 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2 border-t border-slate-100 dark:border-slate-800/70"></nav>
     </header>
 
     <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
-      <!-- 탭 1: 오늘 숙제 (기존 숙제 앱 iframe + 초6 전용 미니게임) -->
       <section id="tab-homework" class="student-tab space-y-4">
         <div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -119,7 +115,6 @@
             <p class="text-xs text-slate-500 dark:text-slate-400">기존에 사용하던 숙제 앱이 그대로 연결되어 있습니다.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <!-- 초등부(초6) 전용 미니게임 보상 -->
             <button id="elem-minigame-btn" onclick="openMinigameModal()" class="hidden px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shadow transition">
               🎮 100% 완료 미니게임
             </button>
@@ -134,7 +129,6 @@
         </div>
       </section>
 
-      <!-- 탭 2: 성적 요약 (3번 시험자료 기반 인포그래픽) -->
       <section id="tab-scores" class="student-tab hidden space-y-5">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
@@ -167,7 +161,6 @@
         </div>
       </section>
 
-      <!-- 탭 3: 오답 · 처방전 -->
       <section id="tab-wrong" class="student-tab hidden space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
           <h2 class="text-base font-extrabold">🔍 오답 분석 · 처방전</h2>
@@ -195,7 +188,6 @@
         </div>
       </section>
 
-      <!-- 탭 4: 질문 · 메모 -->
       <section id="tab-memo" class="student-tab hidden space-y-4">
         <div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
           <h2 class="text-base font-extrabold">💬 선생님께 남기는 질문 · 메모</h2>
@@ -209,7 +201,6 @@
         </div>
       </section>
 
-      <!-- 커스텀 탭 영역 -->
       <section id="tab-custom" class="student-tab hidden">
         <div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-2">
           <h2 id="custom-tab-title" class="text-lg font-extrabold"></h2>
@@ -234,7 +225,6 @@
     </header>
 
     <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <!-- 시험/오답/처방전 입력 -->
       <section class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
         <h2 class="text-base font-extrabold">📝 시험 성적 · 오답 · 처방전 등록</h2>
         <div class="grid grid-cols-2 gap-3">
@@ -261,7 +251,6 @@
         </div>
       </section>
 
-      <!-- 탭 더하기 / 빼기 관리 -->
       <section class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
         <h2 class="text-base font-extrabold">🧩 학생 포털 탭 더하기 · 빼기</h2>
         <div id="teacher-tabs-list" class="space-y-2"></div>
@@ -315,7 +304,6 @@
     </div>
   </div>
 
-  <!-- 토스트 -->
   <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xl"></div>
 
   <script type="module">
@@ -412,13 +400,24 @@
     let wrongFilter = "전체";
     let gameCount = 0;
 
+    function normalizePin(val) {
+      const s = String(val ?? "").trim();
+      return /^\d{4}$/.test(s) ? s : DEFAULT_PIN;
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
+          const cleanPins = {};
+          if (parsed.pins && typeof parsed.pins === "object") {
+            Object.entries(parsed.pins).forEach(([k, v]) => {
+              if (/^\d{4}$/.test(String(v ?? "").trim())) cleanPins[k] = String(v).trim();
+            });
+          }
           return {
-            pins: parsed.pins || {},
+            pins: cleanPins,
             exams: { ...SEED_EXAMS, ...(parsed.exams || {}) },
             memos: parsed.memos || {},
             tabs: Array.isArray(parsed.tabs) && parsed.tabs.length ? parsed.tabs : DEFAULT_TABS
@@ -440,8 +439,17 @@
 
     window.applyRemotePortalState = function (remote) {
       if (!remote || typeof remote !== "object") return;
-      state.pins = { ...(state.pins || {}), ...(remote.pins || {}) };
-      state.memos = { ...(state.memos || {}), ...(remote.memos || {}) };
+      if (remote.pins && typeof remote.pins === "object") {
+        const mergedPins = { ...(state.pins || {}) };
+        Object.entries(remote.pins).forEach(([k, v]) => {
+          const clean = String(v ?? "").trim();
+          if (/^\d{4}$/.test(clean)) mergedPins[k] = clean;
+        });
+        state.pins = mergedPins;
+      }
+      if (remote.memos && typeof remote.memos === "object") {
+        state.memos = { ...(state.memos || {}), ...remote.memos };
+      }
       if (Array.isArray(remote.tabs) && remote.tabs.length) {
         state.tabs = remote.tabs;
       }
@@ -522,9 +530,11 @@
       const errEl = document.getElementById("login-error");
 
       const key = userKey(grade, name);
-      const expectedPin = state.pins[key] || DEFAULT_PIN;
+      const savedPin = state.pins?.[key];
+      const expectedPin = savedPin && /^\d{4}$/.test(String(savedPin).trim()) ? String(savedPin).trim() : DEFAULT_PIN;
+
       if (pin !== expectedPin) {
-        errEl.textContent = "비밀번호(PIN)가 올바르지 않습니다.";
+        errEl.textContent = "비밀번호(PIN)가 올바르지 않습니다. (초기 비밀번호: 1111)";
         errEl.classList.remove("hidden");
         return;
       }
@@ -535,8 +545,6 @@
       document.getElementById("portal-screen").classList.remove("hidden");
       document.getElementById("portal-user-badge").textContent = `${grade} · ${name}`;
       document.getElementById("student-memo-input").value = state.memos[key] || "";
-
-      // 초6 전용 미니게임 버튼 노출 (중/고등부 비공개)
       document.getElementById("elem-minigame-btn").classList.toggle("hidden", grade !== "초6");
 
       renderStudentTabsNav();
@@ -748,7 +756,7 @@
           <span>${escapeHtml(t.label)} ${t.custom ? "(커스텀)" : "(기본)"}</span>
           <div class="flex items-center gap-2">
             <button onclick="toggleTabVisibility(${idx})" class="px-2.5 py-1 rounded-lg ${t.visible ? "bg-emerald-500/20 text-emerald-400" : "bg-slate-700 text-slate-300"}">${t.visible ? "노출" : "숨김"}</button>
-            ${t.custom ? `<button onclick="removeCustomTab(${idx})" class="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-400">삭제</button>` : ""}
+            ${t.custom ? `<button onclick="removeCustomTab(${idx})" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-400">삭제</button>` : ""}
           </div>
         </div>
       `).join("");
