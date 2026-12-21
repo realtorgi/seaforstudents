@@ -2,1062 +2,901 @@
 <html lang="ko" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SEA 학생 &amp; 선생님 통합 포털</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SEA - 통합 학생 포털</title>
+  <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
-          fontFamily: { sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Apple SD Gothic Neo', 'Noto Sans KR', 'sans-serif'] },
-        }
-      }
+          fontFamily: {
+            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
     };
   </script>
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <style>
-    html { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', 'sans-serif'; }
-    body { overflow-x: hidden; }
-    .dark body { background-color: #0b1120; }
-    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
-    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }
-    .nav-btn.active { background: rgba(99, 102, 241, 0.14); color: #4f46e5; font-weight: 700; }
-    .dark .nav-btn.active { background: rgba(99, 102, 241, 0.22); color: #a5b4fc; }
-    .bottom-nav-btn.active { color: #4f46e5; }
-    .dark .bottom-nav-btn.active { color: #818cf8; }
-    .safe-pb { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
-    .toast-enter { animation: fadeUp 0.2s ease-out; }
-    @keyframes fadeUp {
-      from { transform: translateY(10px); opacity: 0; }
-      to { transform: translateY(0); opacity: 1; }
+    body { font-family: 'Pretendard', sans-serif; }
+    @keyframes pop {
+      from { opacity: 0; transform: translateY(8px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
     }
+    .animate-pop { animation: pop 0.22s ease-out; }
   </style>
 </head>
-<body class="bg-[#f8fafc] text-slate-900 dark:bg-[#0b1120] dark:text-slate-100 antialiased min-h-screen flex flex-col">
+<body class="bg-slate-100 dark:bg-[#0B111E] text-slate-800 dark:text-slate-100 min-h-screen transition-colors duration-200">
 
-  <!-- ========================================================= -->
-  <!-- 화면 1: 구글 스타일 미니멀 첫 화면 (학생 & 학부모 체크인)   -->
-  <!-- ========================================================= -->
-  <div id="checkin-screen" class="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-[#0b1120] transition-colors">
-    <header class="h-14 px-4 sm:px-6 flex items-center justify-end gap-2">
-      <button id="open-teacher-btn" type="button" class="px-3 py-1.5 rounded-full text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center gap-1.5 transition">
-        <i data-lucide="shield-check" class="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400"></i>
-        <span>선생님 모드</span>
-      </button>
-      <button id="checkin-theme-toggle" type="button" class="px-3 py-1.5 rounded-full text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center gap-1.5 transition">
-        <i data-lucide="sun" class="w-3.5 h-3.5 text-amber-400 hidden dark:block"></i>
-        <i data-lucide="moon" class="w-3.5 h-3.5 text-slate-600 block dark:hidden"></i>
-        <span class="theme-label">라이트</span>
-      </button>
+  <!-- ==================== 1. 로그인 화면 (상단 SEA + 선생님/라이트, 학년 → 이름 → 4자리 PIN) ==================== -->
+  <div id="login-screen" class="min-h-screen flex flex-col bg-gradient-to-br from-slate-100 via-indigo-50/40 to-slate-200 dark:from-[#0B111E] dark:via-[#11192E] dark:to-[#090E1A]">
+    <header class="w-full max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl sm:text-3xl font-black tracking-tight text-indigo-600 dark:text-indigo-400 select-none">SEA</span>
+        <span id="login-sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="login-sync-text" class="text-[11px] font-bold text-slate-500 dark:text-slate-400">클라우드 연결 중...</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <button onclick="openTeacherAuthModal()" class="px-3 py-1.5 rounded-xl bg-white/90 hover:bg-white dark:bg-slate-800/90 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold shadow-sm transition">
+          🔐 선생님 모드
+        </button>
+        <button onclick="toggleDarkMode()" class="px-3 py-1.5 rounded-xl bg-white/90 hover:bg-white dark:bg-slate-800/90 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold shadow-sm transition">
+          <span class="theme-icon">☀️</span> <span class="theme-label">라이트</span>
+        </button>
+      </div>
     </header>
 
-    <main class="flex-1 flex flex-col items-center justify-center px-4 pb-24">
-      <div class="w-full max-w-xl flex flex-col items-center">
-        <h1 class="text-6xl sm:text-7xl font-extrabold tracking-tight text-slate-800 dark:text-white select-none mb-8">
-          <span class="text-indigo-500 dark:text-indigo-400">S</span><span class="text-emerald-500 dark:text-emerald-400">E</span><span class="text-blue-500 dark:text-blue-400">A</span>
-        </h1>
+    <main class="flex-1 flex items-center justify-center px-4 py-8">
+      <div class="w-full max-w-md rounded-3xl bg-white/95 dark:bg-[#131C31]/95 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-2xl space-y-5 animate-pop">
+        <div class="text-center space-y-1">
+          <h1 class="text-xl font-black text-slate-900 dark:text-white">학생 학습 포털</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400">학년과 이름을 선택하고 개인 비밀번호(초기 1111)를 입력하세요.</p>
+        </div>
 
-        <form id="checkin-form" class="w-full flex items-center h-14 sm:h-[60px] rounded-full bg-white dark:bg-[#1a2234] border border-slate-200/90 dark:border-slate-700/80 shadow-lg shadow-slate-200/70 dark:shadow-black/35 focus-within:ring-2 focus-within:ring-indigo-500/40 focus-within:border-indigo-400 transition pl-3 sm:pl-4 pr-2">
-          <div class="shrink-0 relative flex items-center">
-            <select id="checkin-grade" required aria-label="학년 선택"
-              class="h-10 pl-2 pr-6 sm:pr-7 bg-transparent text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 outline-none appearance-none cursor-pointer">
-              <option value="" class="dark:bg-[#1a2234]">학년</option>
-              <option value="초6" class="dark:bg-[#1a2234]">초6</option>
-              <option value="중1" class="dark:bg-[#1a2234]">중1</option>
-              <option value="중2" class="dark:bg-[#1a2234]">중2</option>
-              <option value="중3" class="dark:bg-[#1a2234]">중3</option>
-              <option value="고1" class="dark:bg-[#1a2234]">고1</option>
-              <option value="고2" class="dark:bg-[#1a2234]">고2</option>
-              <option value="고3" class="dark:bg-[#1a2234]">고3</option>
-            </select>
-            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-1"></i>
+        <div class="space-y-3.5 text-xs">
+          <div>
+            <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1.5">학년 선택</label>
+            <select id="login-grade" class="w-full rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3.5 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
           </div>
+          <div>
+            <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1.5">이름 선택 또는 입력</label>
+            <input id="login-name" list="login-name-list" type="text" placeholder="학생 이름을 입력하세요" class="w-full rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3.5 py-3 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <datalist id="login-name-list"></datalist>
+          </div>
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="font-bold text-slate-600 dark:text-slate-300">개인 비밀번호 (4자리 PIN)</label>
+              <span class="text-[11px] text-indigo-500 font-bold">초기 비번: 1111</span>
+            </div>
+            <input id="login-pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••" onkeydown="if(event.key==='Enter') handleStudentLogin()" class="w-full rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3.5 py-3 text-center text-base font-black tracking-[0.35em] focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
 
-          <span class="w-px h-6 bg-slate-200 dark:bg-slate-700 mx-2 sm:mx-3 shrink-0"></span>
+        <p id="login-error" class="hidden text-xs font-bold text-rose-500 text-center bg-rose-50 dark:bg-rose-950/40 py-2 rounded-xl"></p>
 
-          <input id="checkin-name" type="text" required autocomplete="off" placeholder="이름 입력 (예: 유진)" aria-label="본인 이름 입력"
-            class="flex-1 min-w-0 h-full bg-transparent text-sm sm:text-base text-slate-900 dark:text-white placeholder:text-slate-400 outline-none" />
-
-          <button type="submit"
-            class="shrink-0 h-10 sm:h-11 px-4 sm:px-5 rounded-full bg-indigo-500 hover:bg-indigo-600 active:scale-[0.98] text-white text-xs sm:text-sm font-bold transition ml-2">
-            확인
-          </button>
-        </form>
-
-        <p id="checkin-error" class="hidden mt-3 text-xs font-medium text-rose-600 dark:text-rose-400 text-center"></p>
+        <button onclick="handleStudentLogin()" class="w-full py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white text-sm font-black shadow-lg shadow-indigo-600/25 transition">
+          내 학습 공간 들어가기
+        </button>
       </div>
     </main>
   </div>
 
-  <!-- ========================================================= -->
-  <!-- 화면 2: 100% 학생 전용 포털 (모의고사·내신 독립 분리 구조)   -->
-  <!-- ========================================================= -->
+  <!-- ==================== 2. 학생 포털 메인 화면 ==================== -->
   <div id="portal-screen" class="hidden min-h-screen flex flex-col">
-    <header class="sticky top-0 z-30 h-14 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111827]/95 backdrop-blur px-3.5 sm:px-6 flex items-center justify-between gap-2">
+    <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-[#131C31]/90 backdrop-blur px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-blue-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0">SEA</div>
-        <div class="min-w-0 leading-tight">
-          <div class="text-sm font-bold truncate flex items-center gap-1.5">
-            <span id="header-student-name"></span>
-            <span id="header-student-grade" class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300"></span>
-          </div>
-          <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">나의 영어 성적 · 오답 분석 포털</div>
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shrink-0">SEA</div>
+        <div class="truncate">
+          <span id="portal-user-badge" class="text-sm font-black text-slate-900 dark:text-white">초6 · 학생</span>
+          <span id="portal-sync-badge" class="ml-2 text-[11px] font-bold text-emerald-500">실시간 동기화</span>
         </div>
       </div>
-
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button id="back-to-teacher-btn" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-semibold transition">
-          선생님 모드
+      <div class="flex items-center gap-1.5 sm:gap-2 text-xs shrink-0">
+        <button onclick="openChangePinModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold">비번 변경</button>
+        <button onclick="toggleDarkMode()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold">
+          <span class="theme-icon">☀️</span> <span class="hidden sm:inline theme-label">라이트</span>
         </button>
-        <button id="portal-theme-toggle" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 text-xs font-medium transition">
-          <i data-lucide="sun" class="w-3.5 h-3.5 text-amber-400 hidden dark:block"></i>
-          <i data-lucide="moon" class="w-3.5 h-3.5 text-slate-600 block dark:hidden"></i>
-          <span class="theme-label hidden sm:inline">라이트</span>
-        </button>
-        <button id="logout-btn" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 text-xs font-medium transition">
-          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
-          <span class="hidden sm:inline">첫 화면</span>
-          <span class="sm:hidden">나가기</span>
-        </button>
+        <button onclick="handleStudentLogout()" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 font-bold">나가기</button>
       </div>
     </header>
 
-    <div class="flex flex-1 min-h-0">
-      <aside class="hidden lg:flex flex-col w-56 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-3 sticky top-14 h-[calc(100vh-3.5rem)]">
-        <div class="px-2.5 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">나의 학습 메뉴</div>
-        <nav id="desktop-nav" class="space-y-1 text-xs flex-1"></nav>
-        <div id="sidebar-student-mini" class="pt-3 border-t border-slate-200 dark:border-slate-800"></div>
-      </aside>
+    <div class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 flex flex-col md:flex-row gap-5">
+      <nav id="student-tab-nav" class="flex md:flex-col gap-1.5 overflow-x-auto md:w-48 shrink-0 pb-1 md:pb-0"></nav>
 
-      <main class="flex-1 min-w-0 px-3.5 sm:px-6 py-4 sm:py-6 pb-24 lg:pb-8 overflow-y-auto thin-scroll">
-        <div id="portal-content" class="max-w-4xl mx-auto space-y-5"></div>
+      <main class="flex-1 min-w-0 space-y-4">
+        <!-- 탭 1: 오늘 숙제 (기존 숙제 앱 iframe 연동 + 초6 전용 미니게임 보상) -->
+        <section id="tab-panel-homework" class="student-tab-panel space-y-4">
+          <div class="rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-black text-slate-900 dark:text-white">📝 오늘 숙제 앱</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">평소 사용하던 숙제 체크 앱이 그대로 연결되어 있습니다.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span id="homework-rate-badge" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-extrabold">숙제 앱 연동</span>
+              <button id="elem-minigame-btn" onclick="openMiniGameModal()" class="hidden px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-white font-extrabold shadow">🎮 미니게임 보상 열기!</button>
+              <button id="elem-complete-game-toggle" onclick="toggleElemGameUnlock()" class="hidden px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 font-bold">오늘 숙제 100% 완료 인증</button>
+              <a id="homework-external-link" href="https://realtorgi.github.io/homework" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white font-bold">새 창으로 열기 ↗</a>
+            </div>
+          </div>
+          <div class="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B111E] shadow-sm">
+            <iframe id="homework-iframe" src="https://realtorgi.github.io/homework" class="w-full h-[72vh] min-h-[520px] border-0" loading="lazy"></iframe>
+          </div>
+        </section>
+
+        <!-- 탭 2: 성적 요약 (인포그래픽 + 상세 지도 방향) -->
+        <section id="tab-panel-grades" class="student-tab-panel hidden space-y-4">
+          <div class="rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-black text-slate-900 dark:text-white">📊 성적 인포그래픽 & 학습 진단</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">모의고사와 내신고사의 평균 비교 및 맞춤 지도 전략입니다.</p>
+              </div>
+              <button onclick="copyParentSummary()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold">학부모 공유용 요약 복사</button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60 p-4">
+                <p class="text-[11px] font-bold text-indigo-600 dark:text-indigo-300">모의고사 평균</p>
+                <p id="grade-mock-avg" class="text-2xl font-black text-slate-900 dark:text-white mt-1">—</p>
+                <p id="grade-mock-count" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">응시 기록 0회</p>
+              </div>
+              <div class="rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60 p-4">
+                <p class="text-[11px] font-bold text-emerald-600 dark:text-emerald-300">내신고사 평균</p>
+                <p id="grade-school-avg" class="text-2xl font-black text-slate-900 dark:text-white mt-1">—</p>
+                <p id="grade-school-count" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">응시 기록 0회</p>
+              </div>
+              <div class="rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/60 p-4">
+                <p class="text-[11px] font-bold text-amber-600 dark:text-amber-300">모의·내신 격차</p>
+                <p id="grade-gap-badge" class="text-xl font-black text-slate-900 dark:text-white mt-1">기록 대기</p>
+                <p id="grade-gap-desc" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">점수를 등록해 주세요</p>
+              </div>
+            </div>
+
+            <div id="grade-bar-chart" class="space-y-3"></div>
+
+            <div class="rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-4 space-y-1.5">
+              <p class="text-xs font-black text-indigo-600 dark:text-indigo-400">🧭 맞춤 지도 가이드</p>
+              <p id="grade-coaching-guide" class="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line leading-relaxed"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 탭 3: 오답 · 처방전 -->
+        <section id="tab-panel-errors" class="student-tab-panel hidden space-y-4">
+          <div class="rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base font-black text-slate-900 dark:text-white">🔍 오답 패턴 분석 & 처방전</h2>
+              <div class="flex gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-bold">
+                <button id="err-filter-all" onclick="setErrorFilter('all')" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm">전체</button>
+                <button id="err-filter-mock" onclick="setErrorFilter('mock')" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300">모의고사</button>
+                <button id="err-filter-school" onclick="setErrorFilter('school')" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300">내신고사</button>
+              </div>
+            </div>
+
+            <div id="error-band-chart" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs"></div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+                <h3 class="text-xs font-black text-rose-500">🔥 자주 틀린 문항 Top 5</h3>
+                <div id="error-top5-list" class="space-y-2 text-xs"></div>
+              </div>
+              <div class="space-y-3">
+                <div class="rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60 p-4">
+                  <p class="text-xs font-black text-indigo-700 dark:text-indigo-300 mb-1">🩺 모의고사 처방전</p>
+                  <p id="rx-mock-text" class="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line"></p>
+                </div>
+                <div class="rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60 p-4">
+                  <p class="text-xs font-black text-emerald-700 dark:text-emerald-300 mb-1">🩺 내신고사 처방전</p>
+                  <p id="rx-school-text" class="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line"></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-xs font-black text-slate-700 dark:text-slate-300">📋 응시 기록 상세</h3>
+              <div id="exam-records-list" class="space-y-2 text-xs"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 탭 4: 질문 · 메모 -->
+        <section id="tab-panel-memo" class="student-tab-panel hidden space-y-4">
+          <div class="rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-3">
+            <h3 class="text-base font-black">💬 선생님께 질문 · 요청 남기기</h3>
+            <textarea id="student-memo-input" rows="4" placeholder="궁금한 문제나 수업 요청 사항을 남겨주세요." class="w-full rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 text-xs sm:text-sm"></textarea>
+            <div class="flex justify-end">
+              <button onclick="saveStudentMemo()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold">저장하기</button>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
-
-    <nav id="mobile-bottom-nav" class="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111827]/95 backdrop-blur grid grid-cols-5 safe-pb"></nav>
   </div>
 
-  <!-- ========================================================= -->
-  <!-- 화면 3: 선생님 모드 (신규 학생·성적·오답 계속 입력/관리)     -->
-  <!-- ========================================================= -->
+  <!-- ==================== 3. 선생님 모드 화면 ==================== -->
   <div id="teacher-screen" class="hidden min-h-screen flex flex-col">
-    <header class="sticky top-0 z-30 h-14 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111827]/95 backdrop-blur px-3.5 sm:px-6 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-600 to-indigo-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0">SEA</div>
-        <div class="min-w-0 leading-tight">
-          <div class="text-sm font-bold truncate flex items-center gap-1.5">
-            <span>선생님 통합 관리</span>
-            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300">입력·수정</span>
-          </div>
-          <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">신규 학생 · 모의고사 · 내신고사 · 오답 번호 등록</div>
-        </div>
+    <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-[#131C31]/90 backdrop-blur px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center font-black text-sm">T</div>
+        <span class="text-sm font-black">선생님 관리 모드</span>
       </div>
-
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button id="teacher-theme-toggle" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 text-xs font-medium transition">
-          <i data-lucide="sun" class="w-3.5 h-3.5 text-amber-400 hidden dark:block"></i>
-          <i data-lucide="moon" class="w-3.5 h-3.5 text-slate-600 block dark:hidden"></i>
-          <span class="theme-label hidden sm:inline">라이트</span>
+      <div class="flex items-center gap-2 text-xs">
+        <button onclick="toggleDarkMode()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold">
+          <span class="theme-icon">☀️</span> <span class="hidden sm:inline theme-label">라이트</span>
         </button>
-        <button id="teacher-home-btn" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 text-xs font-medium transition">
-          <i data-lucide="home" class="w-3.5 h-3.5"></i>
-          <span class="hidden sm:inline">학생 첫 화면</span>
-          <span class="sm:hidden">홈</span>
-        </button>
+        <button onclick="exitTeacherMode()" class="px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white font-bold">학생 화면으로</button>
       </div>
     </header>
 
-    <main class="flex-1 px-3.5 sm:px-6 py-4 sm:py-6">
-      <div class="max-w-6xl mx-auto space-y-4">
-        <!-- 상단 배너 -->
-        <section class="rounded-2xl bg-gradient-to-r from-indigo-900/90 via-purple-900/90 to-slate-900 border border-indigo-500/30 text-white p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div class="flex flex-wrap items-center gap-2 mb-1">
-              <span id="cloud-status-badge" class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
-                <span id="cloud-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
-                <span id="cloud-status-text">클라우드 연결 중...</span>
-              </span>
-              <span id="cloud-last-sync" class="text-[10px] text-indigo-200/80"></span>
-            </div>
-            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">중등부 · 고등부 모의고사 &amp; 내신고사 통합 관리</h1>
-            <p class="text-xs text-slate-200/80 mt-1">입력·수정한 자료는 Firebase 클라우드를 통해 모든 학생·학부모 스마트폰에 실시간으로 반영됩니다.</p>
-          </div>
-          <div class="flex flex-wrap gap-2 shrink-0">
-            <button id="add-student-btn" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition">
-              <i data-lucide="user-plus" class="w-4 h-4"></i><span>신규 학생 등록</span>
-            </button>
-            <button id="export-json-btn" type="button" class="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition">
-              <i data-lucide="download" class="w-3.5 h-3.5"></i><span>백업(JSON)</span>
-            </button>
-            <label class="px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition">
-              <i data-lucide="upload" class="w-3.5 h-3.5"></i><span>복원</span>
-              <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
-            </label>
-          </div>
-        </section>
-
-        <!-- 필터 및 목록 -->
-        <section class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-4 sm:p-5 space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-2">
-              <h2 class="text-sm sm:text-base font-extrabold">수강생 성적 관리</h2>
-              <span id="teacher-total-count" class="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">14명</span>
-            </div>
-            <div class="flex flex-wrap gap-1.5" id="teacher-div-filters"></div>
-          </div>
-
-          <div class="flex flex-wrap gap-1.5" id="teacher-grade-filters"></div>
-
-          <!-- PC 테이블 -->
-          <div class="hidden md:block overflow-x-auto">
-            <table class="w-full text-xs text-left">
-              <thead class="text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-200 dark:border-slate-700">
-                <tr>
-                  <th class="py-2.5 px-2">구분</th>
-                  <th class="py-2.5 px-2">학년</th>
-                  <th class="py-2.5 px-2">이름</th>
-                  <th class="py-2.5 px-2">모의고사 (응시/평균)</th>
-                  <th class="py-2.5 px-2">내신고사 (응시/평균)</th>
-                  <th class="py-2.5 px-2">최다 오답 번호</th>
-                  <th class="py-2.5 px-2 text-right">관리</th>
-                </tr>
-              </thead>
-              <tbody id="teacher-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
-            </table>
-          </div>
-
-          <!-- 모바일 카드 리스트 -->
-          <div id="teacher-mobile-list" class="md:hidden space-y-2.5"></div>
-        </section>
-      </div>
-    </main>
-  </div>
-
-  <!-- 신규 등록 / 성적 추가·수정 모달 -->
-  <div id="editor-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-    <div class="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white dark:bg-[#1a2234] border border-slate-200 dark:border-slate-700 shadow-2xl p-5 sm:p-6">
-      <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-slate-700">
-        <h3 id="editor-title" class="text-base font-extrabold">학생 등록</h3>
-        <button id="close-editor-btn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
+    <div class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-4">
+      <div class="flex flex-wrap gap-2">
+        <button data-t-tab="homework" onclick="switchTeacherTab('homework')" class="t-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white">숙제 · 진도 관리</button>
+        <button data-t-tab="grades" onclick="switchTeacherTab('grades')" class="t-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800">성적 · 오답 입력</button>
+        <button data-t-tab="students" onclick="switchTeacherTab('students')" class="t-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800">학생 · PIN 관리</button>
+        <button data-t-tab="tabs" onclick="switchTeacherTab('tabs')" class="t-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800">🧩 탭 추가 · 빼기</button>
       </div>
 
-      <form id="editor-form" class="space-y-4 text-xs sm:text-sm">
-        <input id="edit-id" type="hidden" />
-        <div class="grid grid-cols-3 gap-2.5">
-          <div>
-            <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">구분</label>
-            <select id="edit-division" class="w-full h-10 px-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#232d42] outline-none">
-              <option value="초등부">초등부</option>
-              <option value="중등부">중등부</option>
-              <option value="고등부">고등부</option>
+      <!-- 선생님 탭 1: 숙제 앱 URL 관리 -->
+      <section id="teacher-panel-homework" class="teacher-panel space-y-4">
+        <div class="rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+          <h3 class="text-sm font-black">학년별 숙제 앱 연결 설정</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <select id="t-hw-grade" onchange="loadTeacherHomeworkEditor()" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold"></select>
+            <input id="t-hw-url" type="url" placeholder="https://realtorgi.github.io/homework" class="sm:col-span-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold" />
+          </div>
+          <div class="flex justify-end">
+            <button onclick="saveTeacherHomework()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold">저장</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 선생님 탭 2: 성적 · 오답 입력 -->
+      <section id="teacher-panel-grades" class="teacher-panel hidden space-y-4">
+        <div class="rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+          <h3 class="text-sm font-black">학생 성적 · 오답 · 처방전 등록</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <select id="t-grade-select" onchange="refreshTeacherStudentSelect()" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold"></select>
+            <select id="t-student-select" onchange="loadTeacherStudentExamEditor()" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold"></select>
+            <select id="t-exam-type" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold">
+              <option value="mock">모의고사</option>
+              <option value="school">내신고사</option>
             </select>
+            <input id="t-exam-score" type="number" min="0" max="100" placeholder="점수 (0~100)" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold" />
           </div>
-          <div>
-            <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">학년</label>
-            <select id="edit-grade" class="w-full h-10 px-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#232d42] outline-none">
-              <option value="초6">초6</option>
-              <option value="중1">중1</option>
-              <option value="중2">중2</option>
-              <option value="중3">중3</option>
-              <option value="고1">고1</option>
-              <option value="고2">고2</option>
-              <option value="고3">고3</option>
-            </select>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input id="t-exam-title" type="text" placeholder="시험명 (예: 12월 모의고사, 2학기 기말)" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold" />
+            <input id="t-exam-wrong" type="text" placeholder="오답 번호 (쉼표 구분, 예: 21, 29, 34)" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold" />
           </div>
-          <div>
-            <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">학생 이름</label>
-            <input id="edit-name" type="text" required placeholder="예: 민서"
-              class="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#232d42] outline-none focus:border-indigo-500" />
-          </div>
-        </div>
-
-        <!-- 모의고사 성적 추가/직접 수정 -->
-        <div class="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-900/60 space-y-2.5">
-          <div class="text-xs font-bold text-indigo-700 dark:text-indigo-300">모의고사 (독립 관리)</div>
-          <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="addTeacherExamRecord()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold">시험 기록 추가</button>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
             <div>
-              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">응시 횟수</label>
-              <input id="edit-mock-count" type="number" min="0" step="1" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#232d42] outline-none" />
+              <label class="block text-xs font-bold mb-1">모의고사 처방전</label>
+              <textarea id="t-rx-mock" rows="3" class="w-full rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 text-xs"></textarea>
             </div>
             <div>
-              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">현재 평균 점수</label>
-              <input id="edit-mock-avg" type="number" min="0" max="100" step="0.1" placeholder="미응시 시 비움" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#232d42] outline-none" />
+              <label class="block text-xs font-bold mb-1">내신고사 처방전</label>
+              <textarea id="t-rx-school" rows="3" class="w-full rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-2.5 text-xs"></textarea>
             </div>
           </div>
-          <div>
-            <label class="block text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 mb-1">+ 새 모의고사 점수 추가 (평균 자동 계산)</label>
-            <input id="add-mock-score" type="number" min="0" max="100" step="0.1" placeholder="예: 84 (입력 시 1회 추가·재계산)" class="w-full h-9 px-2.5 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-white dark:bg-[#232d42] outline-none focus:border-indigo-500" />
+          <div class="flex justify-end">
+            <button onclick="saveTeacherPrescriptions()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">처방전 저장</button>
           </div>
         </div>
+      </section>
 
-        <!-- 내신고사 성적 추가/직접 수정 -->
-        <div class="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 space-y-2.5">
-          <div class="text-xs font-bold text-emerald-700 dark:text-emerald-300">내신고사 (독립 관리)</div>
-          <div class="grid grid-cols-2 gap-2.5">
-            <div>
-              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">응시 횟수</label>
-              <input id="edit-school-count" type="number" min="0" step="1" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#232d42] outline-none" />
-            </div>
-            <div>
-              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">현재 평균 점수</label>
-              <input id="edit-school-avg" type="number" min="0" max="100" step="0.1" placeholder="미응시 시 비움" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#232d42] outline-none" />
-            </div>
+      <!-- 선생님 탭 3: 학생 · PIN 관리 -->
+      <section id="teacher-panel-students" class="teacher-panel hidden space-y-4">
+        <div class="rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+          <h3 class="text-sm font-black">학생 추가 및 개인 PIN(초기 1111) 관리</h3>
+          <div class="flex flex-wrap gap-2">
+            <select id="t-roster-grade" onchange="renderTeacherRoster()" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold"></select>
+            <input id="t-roster-name" type="text" placeholder="새 학생 이름" class="rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold" />
+            <button onclick="addStudentToRoster()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">추가</button>
           </div>
-          <div>
-            <label class="block text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mb-1">+ 새 내신고사 점수 추가 (평균 자동 계산)</label>
-            <input id="add-school-score" type="number" min="0" max="100" step="0.1" placeholder="예: 96 (입력 시 1회 추가·재계산)" class="w-full h-9 px-2.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-[#232d42] outline-none focus:border-emerald-500" />
+          <div id="t-roster-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+        </div>
+      </section>
+
+      <!-- 선생님 탭 4: 탭 추가 · 빼기 -->
+      <section id="teacher-panel-tabs" class="teacher-panel hidden space-y-4">
+        <div class="rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <h3 class="text-sm font-black">학생 포털 탭 표시/추가/삭제</h3>
+          <div id="t-tabs-list" class="space-y-2 text-xs"></div>
+          <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <input id="t-new-tab-label" type="text" placeholder="새 탭 이름 (예: 📌 공지사항)" class="flex-1 min-w-[180px] rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold" />
+            <input id="t-new-tab-url" type="url" placeholder="연결 URL (선택)" class="flex-1 min-w-[180px] rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold" />
+            <button onclick="addCustomPortalTab()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">탭 추가</button>
           </div>
         </div>
-
-        <div>
-          <label class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">최다 오답 번호 (쉼표로 구분)</label>
-          <input id="edit-wrongs" type="text" placeholder="예: 29번, 30번, 36번"
-            class="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#232d42] outline-none focus:border-rose-500" />
-        </div>
-
-        <div class="flex gap-2 pt-2">
-          <button id="cancel-editor-btn" type="button" class="flex-1 h-11 rounded-xl border border-slate-300 dark:border-slate-600 text-xs sm:text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition">취소</button>
-          <button type="submit" class="flex-1 h-11 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs sm:text-sm font-bold transition">저장</button>
-        </div>
-      </form>
+      </section>
     </div>
   </div>
 
-  <!-- 삭제 확인 모달 -->
-  <div id="delete-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-[#1a2234] border border-slate-200 dark:border-slate-700 shadow-2xl p-5 space-y-4">
-      <div class="font-extrabold text-sm" id="delete-modal-text">정말 삭제하시겠습니까?</div>
+  <!-- 모달: 선생님 비밀번호 인증 -->
+  <div id="teacher-auth-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4">
+    <div class="w-full max-w-xs rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-700 p-5 space-y-3 shadow-2xl">
+      <h3 class="text-sm font-black">🔐 선생님 모드 인증</h3>
+      <input id="teacher-auth-input" type="password" placeholder="선생님 비밀번호 (1234)" onkeydown="if(event.key==='Enter') confirmTeacherAuth()" class="w-full rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-center text-sm font-bold" />
       <div class="flex gap-2">
-        <button id="cancel-delete-btn" type="button" class="flex-1 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-semibold">취소</button>
-        <button id="confirm-delete-btn" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">삭제</button>
+        <button onclick="closeTeacherAuthModal()" class="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">취소</button>
+        <button onclick="confirmTeacherAuth()" class="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">확인</button>
       </div>
     </div>
   </div>
 
-  <!-- 요약 리포트 모달 -->
-  <div id="report-modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-0 sm:p-4">
-    <div class="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white dark:bg-[#1a2234] border border-slate-200 dark:border-slate-700 shadow-2xl p-5 sm:p-6">
-      <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-slate-700">
-        <h3 class="text-base font-extrabold">나의 성적 · 오답 요약 리포트</h3>
-        <button id="close-report-btn" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
+  <!-- 모달: 학생 PIN 변경 -->
+  <div id="change-pin-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4">
+    <div class="w-full max-w-xs rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-700 p-5 space-y-3 shadow-2xl">
+      <h3 class="text-sm font-black">내 비밀번호 변경</h3>
+      <input id="new-pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="새 PIN (4자리 이상)" class="w-full rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2.5 text-center text-sm font-bold" />
+      <div class="flex gap-2">
+        <button onclick="closeChangePinModal()" class="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">취소</button>
+        <button onclick="saveNewStudentPin()" class="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">변경</button>
       </div>
-      <div id="report-body" class="space-y-4 text-xs sm:text-sm"></div>
-      <button id="confirm-report-btn" type="button" class="mt-5 w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs sm:text-sm font-bold transition">확인</button>
     </div>
   </div>
 
-  <div id="toast-root" class="fixed bottom-20 lg:bottom-5 right-4 z-50 space-y-2 pointer-events-none"></div>
+  <!-- 모달: 초6 전용 미니게임 보상 -->
+  <div id="minigame-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-700 p-5 space-y-3 shadow-2xl text-center">
+      <h3 class="text-base font-black">🎮 초6 숙제 100% 보상 게임</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400">버튼을 눌러 점수를 모아보세요!</p>
+      <div class="text-3xl font-black text-amber-500"><span id="game-score">0</span>점</div>
+      <button onclick="scoreMiniGame()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-black text-base active:scale-95 transition">탭해서 점수 획득!</button>
+      <button onclick="closeMiniGameModal()" class="w-full py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">닫기</button>
+    </div>
+  </div>
 
-  <script>
-    const STORAGE_KEY = 'sea_students_v1';
-    const DEFAULT_STUDENTS = [
-      { id: 's01', division: '중등부', grade: '중2', name: '주원', mockCount: 0, mockAvg: null, schoolCount: 1, schoolAvg: 95.0, wrongNums: ['25번'] },
-      { id: 's02', division: '중등부', grade: '중1', name: '수혁', mockCount: 0, mockAvg: null, schoolCount: 1, schoolAvg: 26.0, wrongNums: ['12번', '21번'] },
-      { id: 's03', division: '중등부', grade: '중2', name: '혜인', mockCount: 0, mockAvg: null, schoolCount: 1, schoolAvg: 95.0, wrongNums: ['13번'] },
-      { id: 's04', division: '중등부', grade: '중2', name: '혜원', mockCount: 0, mockAvg: null, schoolCount: 1, schoolAvg: 95.0, wrongNums: ['16번'] },
-      { id: 's05', division: '중등부', grade: '중2', name: '윤영', mockCount: 0, mockAvg: null, schoolCount: 1, schoolAvg: 86.0, wrongNums: ['16번', '18번', '22번'] },
-      { id: 's06', division: '중등부', grade: '중2', name: '유진', mockCount: 0, mockAvg: null, schoolCount: 1, schoolAvg: 68.0, wrongNums: ['8번', '10번', '13번'] },
-      { id: 's07', division: '중등부', grade: '중2', name: '유민', mockCount: 0, mockAvg: null, schoolCount: 1, schoolAvg: 56.0, wrongNums: ['7번', '9번', '10번'] },
-      { id: 's08', division: '중등부', grade: '중3', name: '서울', mockCount: 0, mockAvg: null, schoolCount: 1, schoolAvg: 100.0, wrongNums: [] },
-      { id: 's09', division: '고등부', grade: '고1', name: '태욱', mockCount: 3, mockAvg: 68.0, schoolCount: 1, schoolAvg: 60.0, wrongNums: ['20번', '21번', '37번'] },
-      { id: 's10', division: '고등부', grade: '고1', name: '나경', mockCount: 1, mockAvg: 82.0, schoolCount: 1, schoolAvg: 73.0, wrongNums: ['1번', '2번', '3번'] },
-      { id: 's11', division: '고등부', grade: '고1', name: '소연', mockCount: 1, mockAvg: 62.0, schoolCount: 1, schoolAvg: 54.6, wrongNums: ['12번', '21번', '23번'] },
-      { id: 's12', division: '고등부', grade: '고1', name: '수현', mockCount: 1, mockAvg: 90.0, schoolCount: 2, schoolAvg: 100.0, wrongNums: ['8번', '32번', '37번'] },
-      { id: 's13', division: '고등부', grade: '고2', name: '규민', mockCount: 4, mockAvg: 76.8, schoolCount: 1, schoolAvg: 59.5, wrongNums: ['29번', '30번', '36번'] },
-      { id: 's14', division: '고등부', grade: '고2', name: '동현', mockCount: 4, mockAvg: 80.3, schoolCount: 2, schoolAvg: 98.5, wrongNums: ['40번', '34번', '38번'] }
-    ];
+  <!-- 토스트 -->
+  <div id="portal-toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xl"></div>
 
-    function loadStudents() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) return parsed;
-        }
-      } catch (e) {}
-      return JSON.parse(JSON.stringify(DEFAULT_STUDENTS));
-    }
-
-    function saveStudents() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STUDENTS)); } catch (e) {}
-      if (typeof window.saveSeaCloud === 'function') {
-        window.saveSeaCloud(STUDENTS, state.memosByStudent);
-      }
-    }
-
-    let STUDENTS = loadStudents();
-
-    const NAV_ITEMS = [
-      { id: 'overview', label: '홈', desktopLabel: '종합 리포트', icon: 'home' },
-      { id: 'mock', label: '모의고사', desktopLabel: '모의고사 성적', icon: 'file-bar-chart' },
-      { id: 'school', label: '내신고사', desktopLabel: '내신고사 성적', icon: 'graduation-cap' },
-      { id: 'wrong', label: '오답처방', desktopLabel: '최다 오답 · 처방전', icon: 'alert-circle' },
-      { id: 'consult', label: '메모', desktopLabel: '질문 · 상담 메모', icon: 'message-circle' }
-    ];
+  <script type="module">
+    const FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyDJDQCw0b8K99E1m03YvvaTh_d549nkYrY',
+      authDomain: 'seattlegi.firebaseapp.com',
+      projectId: 'seattlegi',
+      storageBucket: 'seattlegi.firebasestorage.app',
+      messagingSenderId: '235459471260',
+      appId: '1:235459471260:web:68c88e054969e020330a59',
+    };
+    const GRADES = ['초6', '중1', '중2', '중3', '고1', '고2', '고3'];
+    const DEFAULT_HOMEWORK_URL = 'https://realtorgi.github.io/homework';
+    const DEFAULT_PIN = '1111';
+    const TEACHER_PIN = '1234';
 
     const state = {
-      darkMode: true,
-      currentStudentId: null,
-      openedFromTeacher: false,
-      tab: 'overview',
-      teacherDiv: '전체',
-      teacherGrade: '전학년',
-      pendingDeleteId: null,
-      memosByStudent: {}
+      currentUser: null,
+      activeTab: 'homework',
+      errorFilter: 'all',
+      roster: Object.fromEntries(GRADES.map(g => [g, []])),
+      pins: {},
+      exams: {},
+      prescriptions: {},
+      memos: {},
+      elemHomework: {},
+      elemGameUnlocked: {},
+      portalTabs: [
+        { id: 'homework', label: '📝 오늘 숙제', visible: true, custom: false, url: '' },
+        { id: 'grades', label: '📊 성적 요약', visible: true, custom: false, url: '' },
+        { id: 'errors', label: '🔍 오답 · 처방전', visible: true, custom: false, url: '' },
+        { id: 'memo', label: '💬 질문 · 메모', visible: true, custom: false, url: '' },
+      ],
     };
 
-    let compareChart = null;
+    let db = null;
+    let fsMod = null;
+    let gameScore = 0;
+    let toastTimer = null;
 
-    function getStudent(id = state.currentStudentId) {
-      return STUDENTS.find(s => s.id === id) || STUDENTS[0];
+    function userKey(grade, name) { return `${grade}|${String(name || '').trim()}`; }
+    function isElementary(grade) { return grade === '초6'; }
+    function toast(msg) {
+      const el = document.getElementById('portal-toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
     }
 
-    function fmtScore(val) {
-      return val === null || val === undefined || Number.isNaN(val) ? '-' : `${Number(val).toFixed(1)}점`;
+    function applyTheme(isDark) {
+      document.documentElement.classList.toggle('dark', isDark);
+      document.querySelectorAll('.theme-icon').forEach(el => el.textContent = isDark ? '☀️' : '🌙');
+      document.querySelectorAll('.theme-label').forEach(el => el.textContent = isDark ? '라이트' : '다크');
     }
+    window.toggleDarkMode = () => applyTheme(!document.documentElement.classList.contains('dark'));
 
-    function getLevelLabel(score) {
-      if (score === null || score === undefined) return '응시 전';
-      if (score >= 90) return '최상위권 (안정)';
-      if (score >= 80) return '상위권';
-      if (score >= 70) return '중상위권';
-      if (score >= 60) return '기초 강화 필요';
-      return '집중 클리닉 권장';
-    }
-
-    function getScoreColor(score) {
-      if (score === null || score === undefined) return 'text-slate-400';
-      if (score >= 90) return 'text-emerald-600 dark:text-emerald-400';
-      if (score >= 75) return 'text-indigo-600 dark:text-indigo-400';
-      if (score >= 60) return 'text-amber-600 dark:text-amber-400';
-      return 'text-rose-600 dark:text-rose-400';
-    }
-
-    function getWrongHint(numStr, division) {
-      const n = parseInt(numStr, 10);
-      if (division === '고등부') {
-        if (n >= 1 && n <= 17) return '듣기 영역 — 핵심 키워드/수치·맥락 놓침 점검';
-        if (n >= 18 && n <= 24) return '대의파악·함축의미 — 주제문 및 지문 구조 확인';
-        if (n === 29) return '어법 — 문장 성분·수일치·준동사 집중 복습';
-        if (n === 30) return '어휘 추론 — 문맥상 반의어·지시 대상 체크';
-        if (n >= 31 && n <= 34) return '빈칸 추론 — 선택지 패러프레이징 연결 훈련';
-        if (n >= 35 && n <= 39) return '간접쓰기 (순서·삽입) — 연결어·지시어 단서 훈련';
-        if (n === 40) return '요약문 완성 — 핵심 대조·인과 관계 파악';
-        return '지문 독해 및 선택지 근거 확인';
-      }
-      return '해당 문항의 출제 유형(어휘·어법·본문) 오답 원인 복습 필요';
-    }
-
-    function refreshIcons() {
-      if (window.lucide) window.lucide.createIcons();
-    }
-
-    function showToast(msg) {
-      const root = document.getElementById('toast-root');
-      const el = document.createElement('div');
-      el.className = 'toast-enter pointer-events-auto bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium px-3.5 py-2.5 rounded-xl shadow-lg flex items-center gap-2';
-      el.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 dark:bg-emerald-600"></span><span>${msg}</span>`;
-      root.appendChild(el);
-      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 250); }, 2200);
-    }
-
-    function destroyCharts() {
-      if (compareChart) { compareChart.destroy(); compareChart = null; }
-    }
-
-    function applyTheme() {
-      document.documentElement.classList.toggle('dark', state.darkMode);
-      document.querySelectorAll('.theme-label').forEach(el => {
-        el.textContent = state.darkMode ? '라이트' : '다크';
+    function populateGradeSelects() {
+      const opts = GRADES.map(g => `<option value="${g}">${g}</option>`).join('');
+      ['login-grade', 't-grade-select', 't-roster-grade', 't-hw-grade'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.options.length) el.innerHTML = opts;
       });
-      try { localStorage.setItem('sea_student_theme', state.darkMode ? 'dark' : 'light'); } catch (e) {}
-      if (state.currentStudentId && state.tab === 'overview' && !document.getElementById('portal-screen').classList.contains('hidden')) {
-        setTimeout(() => renderCompareChart(getStudent()), 30);
+      refreshNameDatalist();
+    }
+
+    function refreshNameDatalist() {
+      const grade = document.getElementById('login-grade')?.value || '초6';
+      const dl = document.getElementById('login-name-list');
+      const names = state.roster[grade] || [];
+      if (dl) dl.innerHTML = names.map(n => `<option value="${n}"></option>`).join('');
+    }
+
+    async function savePortalData(patch = {}) {
+      Object.assign(state, patch);
+      if (!db || !fsMod) return;
+      try {
+        await fsMod.setDoc(
+          fsMod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'student_portal', 'main'),
+          {
+            pins: state.pins,
+            exams: state.exams,
+            prescriptions: state.prescriptions,
+            memos: state.memos,
+            elemHomework: state.elemHomework,
+            elemGameUnlocked: state.elemGameUnlocked,
+            portalTabs: state.portalTabs,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+      } catch (e) {
+        console.warn('포털 저장 경고:', e);
       }
     }
 
-    function showScreen(name) {
-      destroyCharts();
-      document.getElementById('checkin-screen').classList.toggle('hidden', name !== 'checkin');
-      document.getElementById('portal-screen').classList.toggle('hidden', name !== 'portal');
-      document.getElementById('teacher-screen').classList.toggle('hidden', name !== 'teacher');
-      window.scrollTo({ top: 0 });
-      refreshIcons();
-    }
-
-    function enterPortal(studentId, fromTeacher = false) {
-      state.currentStudentId = studentId;
-      state.openedFromTeacher = fromTeacher;
-      state.tab = 'overview';
-      document.getElementById('back-to-teacher-btn').classList.toggle('hidden', !fromTeacher);
-      showScreen('portal');
-      renderPortal();
-    }
-
-    function enterTeacherMode() {
-      state.openedFromTeacher = false;
-      showScreen('teacher');
-      renderTeacherMode();
-    }
-
-    function exitToCheckin() {
-      state.currentStudentId = null;
-      state.openedFromTeacher = false;
-      document.getElementById('checkin-error').classList.add('hidden');
-      document.getElementById('checkin-name').value = '';
-      showScreen('checkin');
-    }
-
-    // --- 학생 전용 포털 ---
-    function renderCompareChart(s) {
-      destroyCharts();
-      const canvas = document.getElementById('compare-score-chart');
-      if (!canvas || !window.Chart) return;
-
-      const isDark = document.documentElement.classList.contains('dark');
-      const gridColor = isDark ? 'rgba(148,163,184,0.14)' : 'rgba(148,163,184,0.25)';
-      const tickColor = isDark ? '#94a3b8' : '#64748b';
-
-      const labels = [], data = [], colors = [];
-      if (s.mockAvg !== null) { labels.push(`모의고사 (${s.mockCount}회)`); data.push(s.mockAvg); colors.push('#6366f1'); }
-      if (s.schoolAvg !== null) { labels.push(`내신고사 (${s.schoolCount}회)`); data.push(s.schoolAvg); colors.push('#10b981'); }
-
-      compareChart = new Chart(canvas, {
-        type: 'bar',
-        data: { labels, datasets: [{ label: '평균 점수', data, backgroundColor: colors, borderRadius: 10, maxBarThickness: 72 }] },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            y: { min: 0, max: 100, grid: { color: gridColor }, ticks: { color: tickColor, font: { size: 11 } } },
-            x: { grid: { display: false }, ticks: { color: tickColor, font: { size: 12, weight: 'bold' } } }
-          }
-        }
-      });
-    }
-
-    function renderNav(s) {
-      document.getElementById('desktop-nav').innerHTML = NAV_ITEMS.map(item => `
-        <button type="button" data-tab="${item.id}" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition ${state.tab === item.id ? 'active' : ''}">
-          <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i><span>${item.desktopLabel}</span>
-        </button>
-      `).join('');
-
-      document.getElementById('mobile-bottom-nav').innerHTML = NAV_ITEMS.map(item => `
-        <button type="button" data-tab="${item.id}" class="bottom-nav-btn py-2 px-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400 transition ${state.tab === item.id ? 'active font-bold' : ''}">
-          <i data-lucide="${item.icon}" class="w-4 h-4"></i><span class="truncate max-w-full">${item.label}</span>
-        </button>
-      `).join('');
-
-      document.querySelectorAll('[data-tab]').forEach(btn => {
-        btn.addEventListener('click', () => { state.tab = btn.dataset.tab; window.scrollTo({ top: 0 }); renderPortal(); });
-      });
-
-      const divBadge = s.division === '고등부'
-        ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300'
-        : s.division === '초등부'
-          ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300';
-
-      document.getElementById('sidebar-student-mini').innerHTML = `
-        <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-[#1a2234] border border-slate-200 dark:border-slate-700/70 text-[11px] space-y-1.5">
-          <div class="flex items-center justify-between"><span class="font-bold text-slate-800 dark:text-slate-100">${s.name}</span><span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${divBadge}">${s.division}</span></div>
-          <div class="text-slate-500 dark:text-slate-400">${s.grade} · 재원생</div>
-        </div>`;
-    }
-
-    function openReportModal(s) {
-      document.getElementById('report-body').innerHTML = `
-        <div class="rounded-xl bg-slate-50 dark:bg-[#232d42] p-4 flex items-center justify-between">
-          <div><div class="font-extrabold text-base">${s.name}</div><div class="text-xs text-slate-500 dark:text-slate-400">${s.division} · ${s.grade}</div></div>
-          <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">누적 리포트</span>
-        </div>
-        <div class="grid grid-cols-2 gap-3 text-center">
-          <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">모의고사</div>
-            <div class="text-lg font-extrabold mt-0.5 ${getScoreColor(s.mockAvg)}">${s.mockAvg !== null ? fmtScore(s.mockAvg) : '응시 전'}</div>
-            <div class="text-[10px] text-slate-400 mt-0.5">${s.mockCount ? `${s.mockCount}회 응시` : '-'}</div>
-          </div>
-          <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3">
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">내신고사</div>
-            <div class="text-lg font-extrabold mt-0.5 ${getScoreColor(s.schoolAvg)}">${s.schoolAvg !== null ? fmtScore(s.schoolAvg) : '응시 전'}</div>
-            <div class="text-[10px] text-slate-400 mt-0.5">${s.schoolCount ? `${s.schoolCount}회 응시` : '-'}</div>
-          </div>
-        </div>
-        <div class="rounded-xl border border-slate-200 dark:border-slate-700 p-3.5">
-          <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-2">최다 오답 번호</div>
-          ${s.wrongNums.length
-            ? `<div class="flex flex-wrap gap-1.5">${s.wrongNums.map(n => `<span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">${n}</span>`).join('')}</div>`
-            : `<div class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">반복 오답 번호 없음</div>`}
-        </div>`;
-      document.getElementById('report-modal').classList.remove('hidden');
-      refreshIcons();
-    }
-
-    function renderPortal() {
-      const s = getStudent();
-      destroyCharts();
-      document.getElementById('header-student-name').textContent = s.name;
-      document.getElementById('header-student-grade').textContent = `${s.division} · ${s.grade}`;
-      renderNav(s);
-
-      const divBadge = s.division === '고등부'
-        ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300'
-        : s.division === '초등부'
-          ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300';
-
-      const heroHtml = `
-        <section class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-4 sm:p-5 shadow-sm">
-          <div class="flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white font-extrabold text-base flex items-center justify-center shrink-0">${s.name.slice(0, 1)}</div>
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">${s.name}</h1>
-                  <span class="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full ${divBadge}">${s.division}</span>
-                  <span class="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">${s.grade}</span>
-                </div>
-                <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">모의고사 · 내신고사 독립 누적 성적 및 오답 처방전</div>
-              </div>
-            </div>
-            <button type="button" id="open-report-btn" class="shrink-0 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] sm:text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition">요약 리포트</button>
-          </div>
-        </section>`;
-
-      let bodyHtml = '';
-      if (state.tab === 'overview') {
-        bodyHtml = `
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <button type="button" data-go-tab="mock" class="text-left rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-4 hover:border-indigo-400 transition">
-              <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400"><span>모의고사 평균</span><span class="font-semibold">${s.mockCount ? `${s.mockCount}회 응시` : '미응시'}</span></div>
-              <div class="text-2xl font-extrabold mt-1.5 ${getScoreColor(s.mockAvg)}">${fmtScore(s.mockAvg)}</div>
-              <div class="text-[11px] text-slate-400 mt-1">${s.mockAvg !== null ? getLevelLabel(s.mockAvg) : '내신 중심으로 관리 중'}</div>
-            </button>
-            <button type="button" data-go-tab="school" class="text-left rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-4 hover:border-emerald-400 transition">
-              <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400"><span>내신고사 평균</span><span class="font-semibold">${s.schoolCount ? `${s.schoolCount}회 응시` : '미응시'}</span></div>
-              <div class="text-2xl font-extrabold mt-1.5 ${getScoreColor(s.schoolAvg)}">${fmtScore(s.schoolAvg)}</div>
-              <div class="text-[11px] text-slate-400 mt-1">${s.schoolAvg !== null ? getLevelLabel(s.schoolAvg) : '응시 기록 없음'}</div>
-            </button>
-            <button type="button" data-go-tab="wrong" class="text-left rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-4 hover:border-rose-400 transition">
-              <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400"><span>최다 오답 번호</span><span class="font-semibold">${s.wrongNums.length}개</span></div>
-              <div class="mt-2 flex flex-wrap gap-1.5">
-                ${s.wrongNums.length ? s.wrongNums.map(n => `<span class="text-xs font-bold px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">${n}</span>`).join('') : `<span class="text-sm font-bold text-emerald-600 dark:text-emerald-400">오답 번호 없음!</span>`}
-              </div>
-            </button>
-          </div>
-          ${(s.mockAvg !== null || s.schoolAvg !== null) ? `
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-4 sm:p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h2 class="text-sm font-bold">모의고사 · 내신고사 평균 비교</h2><span class="text-[11px] text-slate-400">독립 집계 기준</span></div>
-            <div class="relative h-60"><canvas id="compare-score-chart"></canvas></div>
-          </div>` : ''}
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-4 sm:p-5">
-            <div class="flex items-center justify-between mb-3"><h2 class="text-sm font-bold">맞춤 처방전 포인트</h2><button type="button" data-go-tab="wrong" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">자세히 보기 →</button></div>
-            ${s.wrongNums.length ? `<div class="space-y-2">${s.wrongNums.map(num => `<div class="p-3 rounded-xl bg-slate-50 dark:bg-[#232d42] flex items-start gap-3"><span class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300 text-xs font-bold shrink-0">${num}</span><div class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">${getWrongHint(num, s.division)}</div></div>`).join('')}</div>`
-            : `<div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 text-xs sm:text-sm text-emerald-800 dark:text-emerald-300 font-medium">집계된 최다 오답 번호가 없습니다. 현재 학습 페이스를 유지해 보세요!</div>`}
-          </div>`;
-      } else if (state.tab === 'mock') {
-        bodyHtml = `
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-5 space-y-4">
-            <div class="flex items-center justify-between"><div><h2 class="text-base font-extrabold">모의고사 성적 관리</h2><p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">내신고사와 완전히 분리되어 집계됩니다.</p></div><span class="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">${s.mockCount}회 응시</span></div>
-            ${s.mockAvg !== null ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="p-4 rounded-xl bg-slate-50 dark:bg-[#232d42]"><div class="text-xs text-slate-500 dark:text-slate-400">누적 평균 점수</div><div class="text-3xl font-extrabold mt-1 ${getScoreColor(s.mockAvg)}">${fmtScore(s.mockAvg)}</div></div><div class="p-4 rounded-xl bg-slate-50 dark:bg-[#232d42]"><div class="text-xs text-slate-500 dark:text-slate-400">현재 위치 진단</div><div class="text-lg font-extrabold mt-2">${getLevelLabel(s.mockAvg)}</div></div></div>`
-            : `<div class="p-8 text-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700"><div class="text-sm font-bold">아직 등록된 모의고사 기록이 없습니다</div><div class="text-xs text-slate-400 mt-1">선생님 모드에서 새 점수를 입력하면 이곳에 자동 반영됩니다.</div></div>`}
-          </div>`;
-      } else if (state.tab === 'school') {
-        bodyHtml = `
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-5 space-y-4">
-            <div class="flex items-center justify-between"><div><h2 class="text-base font-extrabold">내신고사 성적 관리</h2><p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">모의고사와 완전히 분리되어 집계됩니다.</p></div><span class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">${s.schoolCount}회 응시</span></div>
-            ${s.schoolAvg !== null ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="p-4 rounded-xl bg-slate-50 dark:bg-[#232d42]"><div class="text-xs text-slate-500 dark:text-slate-400">내신 누적 평균</div><div class="text-3xl font-extrabold mt-1 ${getScoreColor(s.schoolAvg)}">${fmtScore(s.schoolAvg)}</div></div><div class="p-4 rounded-xl bg-slate-50 dark:bg-[#232d42]"><div class="text-xs text-slate-500 dark:text-slate-400">현재 성취 수준</div><div class="text-lg font-extrabold mt-2">${getLevelLabel(s.schoolAvg)}</div></div></div>`
-            : `<div class="p-8 text-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700"><div class="text-sm font-bold">아직 등록된 내신고사 기록이 없습니다</div></div>`}
-          </div>`;
-      } else if (state.tab === 'wrong') {
-        bodyHtml = `
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-5 space-y-4">
-            <div><h2 class="text-base font-extrabold">최다 오답 번호 · 맞춤 처방전</h2><p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${s.name} 학생에게 자주 나타난 오답 문항과 집중 보완 가이드입니다.</p></div>
-            ${s.wrongNums.length ? `<div class="space-y-3">${s.wrongNums.map(num => `<div class="p-4 rounded-xl border border-rose-200/80 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 flex flex-col sm:flex-row sm:items-center gap-3"><span class="self-start px-3 py-1 rounded-lg bg-rose-500 text-white text-sm font-extrabold shrink-0">${num}</span><div><div class="text-xs sm:text-sm font-bold">${getWrongHint(num, s.division)}</div><div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">처방: 동일 번호 유형 변형 문제 3~5문항 반복 풀이 권장</div></div></div>`).join('')}</div>`
-            : `<div class="p-6 text-center rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 text-sm font-bold text-emerald-700 dark:text-emerald-300">집계된 최다 오답 번호가 없습니다!</div>`}
-          </div>`;
-      } else {
-        const memos = state.memosByStudent[s.id] || [];
-        bodyHtml = `
-          <div class="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#1a2234] p-5 space-y-4">
-            <div><h2 class="text-base font-extrabold">질문 · 상담 메모</h2><p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">궁금한 점이나 요청 사항을 남기면 저장됩니다.</p></div>
-            <form id="memo-form" class="flex flex-col sm:flex-row gap-2">
-              <input id="memo-input" type="text" required placeholder="예: ${s.wrongNums[0] || '오답'} 유형 보충 자료 부탁드려요" class="flex-1 h-11 px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#232d42] text-xs sm:text-sm outline-none focus:border-indigo-500" />
-              <button type="submit" class="h-11 px-4 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold shrink-0 transition">메모 남기기</button>
-            </form>
-            <div class="space-y-2">${memos.length ? memos.map(m => `<div class="p-3.5 rounded-xl bg-slate-50 dark:bg-[#232d42]"><div class="flex items-center justify-between text-[11px] text-slate-400 mb-1"><span class="font-bold text-slate-700 dark:text-slate-200">${m.author}</span><span>${m.date}</span></div><p class="text-xs sm:text-sm">${m.note}</p></div>`).join('') : `<div class="p-6 text-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-400">아직 등록된 메모가 없습니다.</div>`}</div>
-          </div>`;
+    window.handleStudentLogin = function () {
+      const grade = document.getElementById('login-grade').value;
+      const name = (document.getElementById('login-name').value || '').trim();
+      const pin = (document.getElementById('login-pin').value || '').trim();
+      const errEl = document.getElementById('login-error');
+      if (!name) {
+        errEl.textContent = '학생 이름을 입력해 주세요.';
+        errEl.classList.remove('hidden');
+        return;
       }
-
-      document.getElementById('portal-content').innerHTML = heroHtml + bodyHtml;
-      document.getElementById('open-report-btn').addEventListener('click', () => openReportModal(s));
-      document.querySelectorAll('[data-go-tab]').forEach(btn => btn.addEventListener('click', () => { state.tab = btn.dataset.goTab; window.scrollTo({ top: 0 }); renderPortal(); }));
-      const memoForm = document.getElementById('memo-form');
-      if (memoForm) {
-        memoForm.addEventListener('submit', e => {
-          e.preventDefault();
-          const inp = document.getElementById('memo-input');
-          const txt = inp.value.trim();
-          if (!txt) return;
-          if (!state.memosByStudent[s.id]) state.memosByStudent[s.id] = [];
-          state.memosByStudent[s.id].unshift({ date: '오늘', author: `${s.name} 학생/학부모`, note: txt });
-          inp.value = '';
-          saveStudents(); showToast('메모가 클라우드에 저장되었습니다.');
-          renderPortal();
-        });
-      }
-      refreshIcons();
-      if (state.tab === 'overview' && (s.mockAvg !== null || s.schoolAvg !== null)) setTimeout(() => renderCompareChart(s), 20);
-    }
-
-    // --- 선생님 모드 ---
-    function renderTeacherMode() {
-      const divs = ['전체', '초등부', '중등부', '고등부'];
-      document.getElementById('teacher-div-filters').innerHTML = divs.map(d => `
-        <button type="button" data-t-div="${d}" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${state.teacherDiv === d ? 'bg-indigo-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}">${d}</button>
-      `).join('');
-
-      const grades = ['전학년', '초6', '중1', '중2', '중3', '고1', '고2', '고3'];
-      document.getElementById('teacher-grade-filters').innerHTML = grades.map(g => `
-        <button type="button" data-t-grade="${g}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${state.teacherGrade === g ? 'border-purple-500 bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300' : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">${g}</button>
-      `).join('');
-
-      const filtered = STUDENTS.filter(s =>
-        (state.teacherDiv === '전체' || s.division === state.teacherDiv) &&
-        (state.teacherGrade === '전학년' || s.grade === state.teacherGrade)
-      );
-
-      document.getElementById('teacher-total-count').textContent = `${filtered.length}명`;
-
-      const tbody = document.getElementById('teacher-table-body');
-      const mobileList = document.getElementById('teacher-mobile-list');
-
-      if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">해당 조건의 학생이 없습니다.</td></tr>`;
-        mobileList.innerHTML = `<div class="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-300 dark:border-slate-700 rounded-xl">해당 조건의 학생이 없습니다.</div>`;
-      } else {
-        tbody.innerHTML = filtered.map(s => {
-          const dCls = s.division === '고등부' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300' : s.division === '초등부' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300';
-          return `
-            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
-              <td class="py-3 px-2"><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${dCls}">${s.division}</span></td>
-              <td class="py-3 px-2 font-semibold">${s.grade}</td>
-              <td class="py-3 px-2 font-bold">${s.name}</td>
-              <td class="py-3 px-2 ${s.mockAvg !== null ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : 'text-slate-400'}">${s.mockAvg !== null ? `${s.mockCount}회 / ${fmtScore(s.mockAvg)}` : '-'}</td>
-              <td class="py-3 px-2 ${s.schoolAvg !== null ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-400'}">${s.schoolAvg !== null ? `${s.schoolCount}회 / ${fmtScore(s.schoolAvg)}` : '-'}</td>
-              <td class="py-3 px-2 text-rose-600 dark:text-rose-400 font-semibold">${s.wrongNums.length ? s.wrongNums.join(', ') : '-'}</td>
-              <td class="py-3 px-2 text-right space-x-1 whitespace-nowrap">
-                <button type="button" data-t-report="${s.id}" class="px-2.5 py-1 rounded-lg bg-blue-500 hover:bg-blue-600 text-white text-[11px] font-bold">리포트</button>
-                <button type="button" data-t-edit="${s.id}" class="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold">수정</button>
-                <button type="button" data-t-del="${s.id}" class="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600 text-rose-600 hover:text-white dark:text-rose-400 text-[11px] font-bold transition">삭제</button>
-              </td>
-            </tr>`;
-        }).join('');
-
-        mobileList.innerHTML = filtered.map(s => {
-          const dCls = s.division === '고등부' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300' : s.division === '초등부' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300';
-          return `
-            <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#232d42] space-y-2.5">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2"><span class="font-extrabold text-sm">${s.name}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${dCls}">${s.division} · ${s.grade}</span></div>
-                <div class="text-[11px] text-rose-500 font-bold">${s.wrongNums.length ? s.wrongNums.join(', ') : ''}</div>
-              </div>
-              <div class="grid grid-cols-2 gap-2 text-[11px]">
-                <div class="p-2 rounded-lg bg-white dark:bg-[#1a2234]"><span class="text-slate-400 block">모의고사</span><strong class="${getScoreColor(s.mockAvg)}">${s.mockAvg !== null ? `${s.mockCount}회 / ${fmtScore(s.mockAvg)}` : '-'}</strong></div>
-                <div class="p-2 rounded-lg bg-white dark:bg-[#1a2234]"><span class="text-slate-400 block">내신고사</span><strong class="${getScoreColor(s.schoolAvg)}">${s.schoolAvg !== null ? `${s.schoolCount}회 / ${fmtScore(s.schoolAvg)}` : '-'}</strong></div>
-              </div>
-              <div class="flex gap-1.5">
-                <button type="button" data-t-report="${s.id}" class="flex-1 py-2 rounded-lg bg-blue-500 text-white text-xs font-bold">리포트</button>
-                <button type="button" data-t-edit="${s.id}" class="flex-1 py-2 rounded-lg bg-purple-600 text-white text-xs font-bold">수정/추가</button>
-                <button type="button" data-t-del="${s.id}" class="px-3 py-2 rounded-lg bg-rose-600/20 text-rose-500 text-xs font-bold">삭제</button>
-              </div>
-            </div>`;
-        }).join('');
-      }
-
-      document.querySelectorAll('[data-t-div]').forEach(b => b.addEventListener('click', () => { state.teacherDiv = b.dataset.tDiv; renderTeacherMode(); }));
-      document.querySelectorAll('[data-t-grade]').forEach(b => b.addEventListener('click', () => { state.teacherGrade = b.dataset.tGrade; renderTeacherMode(); }));
-      document.querySelectorAll('[data-t-report]').forEach(b => b.addEventListener('click', () => enterPortal(b.dataset.tReport, true)));
-      document.querySelectorAll('[data-t-edit]').forEach(b => b.addEventListener('click', () => openEditor(b.dataset.tEdit)));
-      document.querySelectorAll('[data-t-del]').forEach(b => b.addEventListener('click', () => openDeleteConfirm(b.dataset.tDel)));
-      refreshIcons();
-    }
-
-    function openEditor(id = null) {
-      const isEdit = Boolean(id);
-      const s = isEdit ? getStudent(id) : null;
-      document.getElementById('editor-title').textContent = isEdit ? `${s.name} 성적 수정 · 추가 입력` : '신규 학생 등록';
-      document.getElementById('edit-id').value = isEdit ? s.id : '';
-      document.getElementById('edit-division').value = isEdit ? s.division : '중등부';
-      document.getElementById('edit-grade').value = isEdit ? s.grade : '중1';
-      document.getElementById('edit-name').value = isEdit ? s.name : '';
-      document.getElementById('edit-mock-count').value = isEdit ? s.mockCount : 0;
-      document.getElementById('edit-mock-avg').value = isEdit && s.mockAvg !== null ? s.mockAvg : '';
-      document.getElementById('add-mock-score').value = '';
-      document.getElementById('edit-school-count').value = isEdit ? s.schoolCount : 0;
-      document.getElementById('edit-school-avg').value = isEdit && s.schoolAvg !== null ? s.schoolAvg : '';
-      document.getElementById('add-school-score').value = '';
-      document.getElementById('edit-wrongs').value = isEdit ? s.wrongNums.join(', ') : '';
-      document.getElementById('editor-modal').classList.remove('hidden');
-      refreshIcons();
-    }
-
-    function openDeleteConfirm(id) {
-      const s = getStudent(id);
-      state.pendingDeleteId = id;
-      document.getElementById('delete-modal-text').textContent = `${s.name} (${s.grade}) 학생 자료를 삭제할까요?`;
-      document.getElementById('delete-modal').classList.remove('hidden');
-    }
-
-    document.getElementById('editor-form').addEventListener('submit', e => {
-      e.preventDefault();
-      const id = document.getElementById('edit-id').value;
-      const division = document.getElementById('edit-division').value;
-      const grade = document.getElementById('edit-grade').value;
-      const name = document.getElementById('edit-name').value.trim();
-
-      let mockCount = parseInt(document.getElementById('edit-mock-count').value, 10) || 0;
-      const rawMockAvg = document.getElementById('edit-mock-avg').value.trim();
-      let mockAvg = rawMockAvg === '' ? null : parseFloat(rawMockAvg);
-      const newMockRaw = document.getElementById('add-mock-score').value.trim();
-      if (newMockRaw !== '') {
-        const newScore = parseFloat(newMockRaw);
-        const total = (mockAvg !== null ? mockAvg * mockCount : 0) + newScore;
-        mockCount += 1;
-        mockAvg = Math.round((total / mockCount) * 10) / 10;
-      }
-
-      let schoolCount = parseInt(document.getElementById('edit-school-count').value, 10) || 0;
-      const rawSchoolAvg = document.getElementById('edit-school-avg').value.trim();
-      let schoolAvg = rawSchoolAvg === '' ? null : parseFloat(rawSchoolAvg);
-      const newSchoolRaw = document.getElementById('add-school-score').value.trim();
-      if (newSchoolRaw !== '') {
-        const newScore = parseFloat(newSchoolRaw);
-        const total = (schoolAvg !== null ? schoolAvg * schoolCount : 0) + newScore;
-        schoolCount += 1;
-        schoolAvg = Math.round((total / schoolCount) * 10) / 10;
-      }
-
-      const wrongNums = document.getElementById('edit-wrongs').value
-        .split(',')
-        .map(v => v.trim())
-        .filter(Boolean);
-
-      if (id) {
-        const idx = STUDENTS.findIndex(s => s.id === id);
-        if (idx >= 0) STUDENTS[idx] = { id, division, grade, name, mockCount, mockAvg, schoolCount, schoolAvg, wrongNums };
-        showToast(`${name} 학생 정보가 업데이트되었습니다.`);
-      } else {
-        STUDENTS.push({ id: 's' + Date.now(), division, grade, name, mockCount, mockAvg, schoolCount, schoolAvg, wrongNums });
-        showToast(`${name} 학생이 새로 등록되었습니다.`);
-      }
-
-      saveStudents();
-      document.getElementById('editor-modal').classList.add('hidden');
-      renderTeacherMode();
-    });
-
-    // JSON 백업 & 복원
-    document.getElementById('export-json-btn').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(STUDENTS, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `SEA_학생자료_백업.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('JSON 백업 파일이 저장되었습니다.');
-    });
-
-    document.getElementById('import-json-input').addEventListener('change', e => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = ev => {
-        try {
-          const data = JSON.parse(ev.target.result);
-          if (!Array.isArray(data)) throw new Error('invalid');
-          STUDENTS = data;
-          saveStudents();
-          renderTeacherMode();
-          showToast(`총 ${STUDENTS.length}명 자료를 복원했습니다.`);
-        } catch (err) {
-          showToast('올바른 JSON 백업 파일이 아닙니다.');
-        }
-      };
-      reader.readAsText(file);
-      e.target.value = '';
-    });
-
-    // --- 공통 이벤트 ---
-    document.getElementById('checkin-form').addEventListener('submit', e => {
-      e.preventDefault();
-      const grade = document.getElementById('checkin-grade').value.trim();
-      const nameInput = document.getElementById('checkin-name').value.trim();
-      const errEl = document.getElementById('checkin-error');
-      const found = STUDENTS.find(s => s.grade === grade && s.name === nameInput);
-      if (!found) {
-        errEl.textContent = '해당 학년과 이름의 학생 정보를 찾을 수 없습니다. 다시 확인해 주세요.';
+      const key = userKey(grade, name);
+      const expectedPin = state.pins[key] || DEFAULT_PIN;
+      if (pin !== expectedPin) {
+        errEl.textContent = '비밀번호(PIN)가 올바르지 않습니다. 초기 비번은 1111입니다.';
         errEl.classList.remove('hidden');
         return;
       }
       errEl.classList.add('hidden');
-      enterPortal(found.id, false);
-    });
+      state.currentUser = { grade, name };
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('portal-screen').classList.remove('hidden');
+      document.getElementById('portal-user-badge').textContent = `${grade} · ${name}`;
+      document.getElementById('student-memo-input').value = state.memos[key] || '';
+      renderStudentTabsNav();
+      switchStudentTab(state.activeTab || 'homework');
+    };
 
-    document.getElementById('open-teacher-btn').addEventListener('click', enterTeacherMode);
-    document.getElementById('teacher-home-btn').addEventListener('click', exitToCheckin);
-    document.getElementById('back-to-teacher-btn').addEventListener('click', enterTeacherMode);
-    document.getElementById('logout-btn').addEventListener('click', exitToCheckin);
-    document.getElementById('add-student-btn').addEventListener('click', () => openEditor(null));
-    document.getElementById('close-editor-btn').addEventListener('click', () => document.getElementById('editor-modal').classList.add('hidden'));
-    document.getElementById('cancel-editor-btn').addEventListener('click', () => document.getElementById('editor-modal').classList.add('hidden'));
-    document.getElementById('cancel-delete-btn').addEventListener('click', () => document.getElementById('delete-modal').classList.add('hidden'));
-    document.getElementById('confirm-delete-btn').addEventListener('click', () => {
-      if (state.pendingDeleteId) {
-        STUDENTS = STUDENTS.filter(s => s.id !== state.pendingDeleteId);
-        saveStudents();
-        state.pendingDeleteId = null;
-        showToast('학생 자료가 삭제되었습니다.');
-        renderTeacherMode();
+    window.handleStudentLogout = function () {
+      state.currentUser = null;
+      document.getElementById('login-pin').value = '';
+      document.getElementById('portal-screen').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+    };
+
+    function renderStudentTabsNav() {
+      const nav = document.getElementById('student-tab-nav');
+      if (!nav) return;
+      const visibleTabs = state.portalTabs.filter(t => t.visible);
+      if (!visibleTabs.some(t => t.id === state.activeTab) && visibleTabs.length) {
+        state.activeTab = visibleTabs[0].id;
       }
-      document.getElementById('delete-modal').classList.add('hidden');
-    });
+      nav.innerHTML = visibleTabs.map(t => {
+        const active = t.id === state.activeTab;
+        return `<button data-tab="${t.id}" onclick="switchStudentTab('${t.id}')" class="student-tab-btn px-4 py-2.5 rounded-xl text-xs font-extrabold text-left whitespace-nowrap transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white dark:bg-[#131C31] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'}">${t.label}</button>`;
+      }).join('');
+    }
 
-    document.getElementById('checkin-theme-toggle').addEventListener('click', () => { state.darkMode = !state.darkMode; applyTheme(); });
-    document.getElementById('portal-theme-toggle').addEventListener('click', () => { state.darkMode = !state.darkMode; applyTheme(); });
-    document.getElementById('teacher-theme-toggle').addEventListener('click', () => { state.darkMode = !state.darkMode; applyTheme(); });
-    document.getElementById('close-report-btn').addEventListener('click', () => document.getElementById('report-modal').classList.add('hidden'));
-    document.getElementById('confirm-report-btn').addEventListener('click', () => document.getElementById('report-modal').classList.add('hidden'));
-    document.getElementById('report-modal').addEventListener('click', e => { if (e.target.id === 'report-modal') document.getElementById('report-modal').classList.add('hidden'); });
-    document.getElementById('editor-modal').addEventListener('click', e => { if (e.target.id === 'editor-modal') document.getElementById('editor-modal').classList.add('hidden'); });
+    window.switchStudentTab = function (tabId) {
+      const tabDef = state.portalTabs.find(t => t.id === tabId);
+      if (tabDef && tabDef.custom && tabDef.url) {
+        window.open(tabDef.url, '_blank', 'noopener');
+        return;
+      }
+      state.activeTab = tabId;
+      document.querySelectorAll('.student-tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-panel-${tabId}`)?.classList.remove('hidden');
+      renderStudentTabsNav();
+      if (tabId === 'homework') renderHomeworkSection();
+      if (tabId === 'grades') renderGradesSection();
+      if (tabId === 'errors') renderErrorsSection();
+    };
 
-    try {
-      const saved = localStorage.getItem('sea_student_theme');
-      if (saved === 'light') state.darkMode = false;
-      else if (saved === 'dark') state.darkMode = true;
-    } catch (e) {}
-    window.setSeaCloudStatus = (mode, text, timeStr = '') => {
-      const badge = document.getElementById('cloud-status-badge');
-      const dot = document.getElementById('cloud-status-dot');
-      const lbl = document.getElementById('cloud-status-text');
-      const last = document.getElementById('cloud-last-sync');
-      if (!badge || !dot || !lbl) return;
-      lbl.textContent = text;
-      if (last) last.textContent = timeStr ? `최근 동기화 ${timeStr}` : '';
-      if (mode === 'ok') {
-        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30';
-        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
-      } else if (mode === 'warn') {
-        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30';
-        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-300';
+    function renderHomeworkSection() {
+      const { grade, name } = state.currentUser;
+      const key = userKey(grade, name);
+      const isElem = isElementary(grade);
+      const hwUrl = state.elemHomework[grade]?.url || DEFAULT_HOMEWORK_URL;
+
+      const iframe = document.getElementById('homework-iframe');
+      if (iframe && iframe.src !== hwUrl) iframe.src = hwUrl;
+      const extLink = document.getElementById('homework-external-link');
+      if (extLink) extLink.href = hwUrl;
+
+      const gameBtn = document.getElementById('elem-minigame-btn');
+      const toggleBtn = document.getElementById('elem-complete-game-toggle');
+      if (isElem) {
+        const unlocked = !!state.elemGameUnlocked[key];
+        gameBtn.classList.toggle('hidden', !unlocked);
+        toggleBtn.classList.remove('hidden');
+        toggleBtn.textContent = unlocked ? '✅ 오늘 숙제 100% 인증됨' : '오늘 숙제 100% 완료 인증';
+        document.getElementById('homework-rate-badge').textContent = unlocked ? '100% 완료' : '숙제 앱 진행 중';
       } else {
-        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/30';
-        dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400';
+        gameBtn.classList.add('hidden');
+        toggleBtn.classList.add('hidden');
+        document.getElementById('homework-rate-badge').textContent = '숙제 앱 연동';
       }
-    };
-
-    window.applySeaCloudData = (list, memos) => {
-      if (Array.isArray(list)) {
-        STUDENTS = list;
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(STUDENTS)); } catch (e) {}
-      }
-      if (memos && typeof memos === 'object') {
-        state.memosByStudent = memos;
-      }
-      if (!document.getElementById('teacher-screen').classList.contains('hidden')) {
-        renderTeacherMode();
-      } else if (!document.getElementById('portal-screen').classList.contains('hidden') && state.currentStudentId) {
-        const exists = STUDENTS.some(s => s.id === state.currentStudentId);
-        if (exists) renderPortal();
-      }
-    };
-
-    window.getSeaLocalPayload = () => ({
-      list: STUDENTS,
-      memos: state.memosByStudent
-    });
-
-    applyTheme();
-    refreshIcons();
-  </script>
-
-  <!-- Firebase Firestore 실시간 동기화 모듈 -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyAqt7XcyVddUc2qxYacgYgGKqbBlgeX1gM",
-      authDomain: "seaforstudents-64fed.firebaseapp.com",
-      projectId: "seaforstudents-64fed",
-      storageBucket: "seaforstudents-64fed.firebasestorage.app",
-      messagingSenderId: "665254265116",
-      appId: "1:665254265116:web:1b4e6a283f969052843ad9"
-    };
-
-    function nowTime() {
-      const d = new Date();
-      return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }
 
-    try {
-      const app = initializeApp(firebaseConfig);
-      const db = getFirestore(app);
-      const docRef = doc(db, "sea_portal", "students_v1");
+    window.toggleElemGameUnlock = async function () {
+      const key = userKey(state.currentUser.grade, state.currentUser.name);
+      state.elemGameUnlocked[key] = !state.elemGameUnlocked[key];
+      renderHomeworkSection();
+      await savePortalData({ elemGameUnlocked: state.elemGameUnlocked });
+      toast(state.elemGameUnlocked[key] ? '초6 미니게임 보상이 열렸습니다!' : '인증이 해제되었습니다.');
+    };
 
-      window.saveSeaCloud = async (list, memos) => {
-        try {
-          window.setSeaCloudStatus('warn', '클라우드 저장 중...');
-          await setDoc(docRef, {
-            list,
-            memos: memos || {},
-            updatedAt: new Date().toISOString()
-          });
-          window.setSeaCloudStatus('ok', '실시간 클라우드 동기화됨', nowTime());
-        } catch (err) {
-          console.error('Firestore 저장 오류:', err);
-          window.setSeaCloudStatus('err', '저장 실패 (로컬 저장됨)');
-        }
+    window.openMiniGameModal = () => { gameScore = 0; document.getElementById('game-score').textContent = '0'; document.getElementById('minigame-modal').classList.remove('hidden'); };
+    window.closeMiniGameModal = () => document.getElementById('minigame-modal').classList.add('hidden');
+    window.scoreMiniGame = () => { gameScore += 10; document.getElementById('game-score').textContent = String(gameScore); };
+
+    function renderGradesSection() {
+      const key = userKey(state.currentUser.grade, state.currentUser.name);
+      const list = state.exams[key] || [];
+      const mocks = list.filter(e => e.type === 'mock');
+      const schools = list.filter(e => e.type === 'school');
+      const avg = arr => arr.length ? Math.round(arr.reduce((a, b) => a + Number(b.score || 0), 0) / arr.length) : null;
+      const mAvg = avg(mocks);
+      const sAvg = avg(schools);
+
+      document.getElementById('grade-mock-avg').textContent = mAvg !== null ? `${mAvg}점` : '—';
+      document.getElementById('grade-mock-count').textContent = `응시 기록 ${mocks.length}회`;
+      document.getElementById('grade-school-avg').textContent = sAvg !== null ? `${sAvg}점` : '—';
+      document.getElementById('grade-school-count').textContent = `응시 기록 ${schools.length}회`;
+
+      const gapEl = document.getElementById('grade-gap-badge');
+      const gapDesc = document.getElementById('grade-gap-desc');
+      const guideEl = document.getElementById('grade-coaching-guide');
+
+      if (mAvg !== null && sAvg !== null) {
+        const diff = mAvg - sAvg;
+        gapEl.textContent = diff === 0 ? '균형 상태' : diff > 0 ? `모의 +${diff}점` : `내신 +${Math.abs(diff)}점`;
+        gapDesc.textContent = diff > 0 ? '내신 범위 암기·서술형 보완 필요' : '모의고사 시간 배분·추론 훈련 권장';
+        guideEl.textContent = diff > 0
+          ? '• 내신 대비 우선: 교과서 본문·변형 문제 회독수를 늘리고 오답노트를 당일 정리하세요.\n• 모의고사 유지: 주 1회 시간 제한 실전 세트로 감각을 유지합니다.'
+          : '• 모의고사 우선: 빈칸·순서·삽입 고난도 문항의 오답 근거를 기록하세요.\n• 내신 유지: 핵심 문법 포인트와 학교 프린트 위주로 복습합니다.';
+      } else {
+        gapEl.textContent = '기록 대기';
+        gapDesc.textContent = '모의·내신 점수를 입력해 주세요';
+        guideEl.textContent = '선생님 모드에서 모의고사 및 내신고사 성적을 등록하면 인포그래픽과 맞춤 지도 전략이 생성됩니다.';
+      }
+
+      document.getElementById('grade-bar-chart').innerHTML = `
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs font-bold"><span>모의고사 평균</span><span>${mAvg ?? 0}점</span></div>
+          <div class="h-3.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-indigo-500 rounded-full transition-all" style="width:${mAvg ?? 0}%"></div></div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs font-bold"><span>내신고사 평균</span><span>${sAvg ?? 0}점</span></div>
+          <div class="h-3.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500 rounded-full transition-all" style="width:${sAvg ?? 0}%"></div></div>
+        </div>`;
+    }
+
+    window.copyParentSummary = function () {
+      const { grade, name } = state.currentUser;
+      const key = userKey(grade, name);
+      const list = state.exams[key] || [];
+      const avg = t => {
+        const arr = list.filter(e => e.type === t);
+        return arr.length ? Math.round(arr.reduce((a, b) => a + Number(b.score || 0), 0) / arr.length) + '점' : '기록 없음';
       };
+      const text = `[SEA 성적 요약] ${grade} ${name}\n- 모의고사 평균: ${avg('mock')}\n- 내신고사 평균: ${avg('school')}`;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      toast('학부모 공유용 요약이 복사되었습니다.');
+    };
 
-      onSnapshot(docRef, async (snap) => {
-        if (!snap.exists()) {
-          // 최초 실행 시 현재 14명 기본 데이터를 클라우드에 자동 시드
-          const payload = window.getSeaLocalPayload ? window.getSeaLocalPayload() : null;
-          if (payload && Array.isArray(payload.list)) {
-            await window.saveSeaCloud(payload.list, payload.memos);
-          } else {
-            window.setSeaCloudStatus('ok', '실시간 클라우드 연결됨', nowTime());
-          }
-          return;
-        }
-        const data = snap.data();
-        if (window.applySeaCloudData) {
-          window.applySeaCloudData(data.list, data.memos);
-        }
-        window.setSeaCloudStatus('ok', '실시간 클라우드 동기화됨', nowTime());
-      }, (err) => {
-        console.error('Firestore 수신 오류:', err);
-        window.setSeaCloudStatus('err', '연결 오류 (로컬 모드)');
+    window.setErrorFilter = function (f) {
+      state.errorFilter = f;
+      ['all', 'mock', 'school'].forEach(k => {
+        const btn = document.getElementById(`err-filter-${k}`);
+        if (!btn) return;
+        btn.className = k === f
+          ? 'px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+          : 'px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300';
       });
-    } catch (err) {
-      console.error('Firebase 초기화 오류:', err);
-      if (window.setSeaCloudStatus) {
-        window.setSeaCloudStatus('err', '로컬 모드 (클라우드 미연결)');
+      renderErrorsSection();
+    };
+
+    function renderErrorsSection() {
+      const key = userKey(state.currentUser.grade, state.currentUser.name);
+      const all = state.exams[key] || [];
+      const list = state.errorFilter === 'all' ? all : all.filter(e => e.type === state.errorFilter);
+
+      const counts = {};
+      const bands = { '1~20번': 0, '21~30번': 0, '31~40번': 0, '41~45번/기타': 0 };
+      list.forEach(e => (e.wrong || []).forEach(q => {
+        counts[q] = (counts[q] || 0) + 1;
+        const num = parseInt(String(q).replace(/[^0-9]/g, ''), 10);
+        if (!isNaN(num)) {
+          if (num <= 20) bands['1~20번'] += 1;
+          else if (num <= 30) bands['21~30번'] += 1;
+          else if (num <= 40) bands['31~40번'] += 1;
+          else bands['41~45번/기타'] += 1;
+        } else {
+          bands['41~45번/기타'] += 1;
+        }
+      }));
+      const totalWrong = Object.values(bands).reduce((a, b) => a + b, 0);
+      document.getElementById('error-band-chart').innerHTML = Object.entries(bands).map(([label, cnt]) => {
+        const pct = totalWrong ? Math.round((cnt / totalWrong) * 100) : 0;
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+            <div class="flex justify-between font-bold"><span>${label}</span><span class="text-rose-500">${cnt}회</span></div>
+            <div class="h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-rose-500 rounded-full" style="width:${pct}%"></div></div>
+            <p class="text-[10px] text-slate-400">비중 ${pct}%</p>
+          </div>`;
+      }).join('');
+
+      const top5 = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      document.getElementById('error-top5-list').innerHTML = top5.length
+        ? top5.map(([q, cnt], i) => `<div class="flex justify-between items-center p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900"><span class="font-bold">${i + 1}. ${q}번 문항</span><span class="text-rose-500 font-extrabold">${cnt}회 오답</span></div>`).join('')
+        : `<p class="text-slate-400">오답 데이터가 없습니다.</p>`;
+
+      const rx = state.prescriptions[key] || {};
+      document.getElementById('rx-mock-text').textContent = rx.mock || '작성된 처방전이 없습니다.';
+      document.getElementById('rx-school-text').textContent = rx.school || '작성된 처방전이 없습니다.';
+
+      document.getElementById('exam-records-list').innerHTML = list.length
+        ? list.map(e => `<div class="flex flex-wrap justify-between items-center gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800"><div><span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold mr-2">${e.type === 'mock' ? '모의' : '내신'}</span><span class="font-bold">${e.title || '시험'}</span></div><div class="text-slate-500">점수: <strong class="text-slate-900 dark:text-white">${e.score}점</strong> · 오답: ${(e.wrong || []).join(', ') || '없음'}</div></div>`).join('')
+        : `<p class="text-slate-400">응시 기록이 없습니다.</p>`;
+    }
+
+    window.saveStudentMemo = async function () {
+      const key = userKey(state.currentUser.grade, state.currentUser.name);
+      state.memos[key] = document.getElementById('student-memo-input').value;
+      await savePortalData({ memos: state.memos });
+      toast('선생님께 전달할 메모가 저장되었습니다.');
+    };
+
+    window.openChangePinModal = () => { document.getElementById('new-pin-input').value = ''; document.getElementById('change-pin-modal').classList.remove('hidden'); };
+    window.closeChangePinModal = () => document.getElementById('change-pin-modal').classList.add('hidden');
+    window.saveNewStudentPin = async function () {
+      const pin = (document.getElementById('new-pin-input').value || '').trim();
+      if (pin.length < 4) { toast('4자리 이상 입력해 주세요.'); return; }
+      const key = userKey(state.currentUser.grade, state.currentUser.name);
+      state.pins[key] = pin;
+      await savePortalData({ pins: state.pins });
+      closeChangePinModal();
+      toast('비밀번호가 변경되었습니다.');
+    };
+
+    window.openTeacherAuthModal = () => { document.getElementById('teacher-auth-input').value = ''; document.getElementById('teacher-auth-modal').classList.remove('hidden'); };
+    window.closeTeacherAuthModal = () => document.getElementById('teacher-auth-modal').classList.add('hidden');
+    window.confirmTeacherAuth = function () {
+      if (document.getElementById('teacher-auth-input').value.trim() !== TEACHER_PIN) {
+        toast('선생님 비밀번호가 일치하지 않습니다.');
+        return;
+      }
+      closeTeacherAuthModal();
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('portal-screen').classList.add('hidden');
+      document.getElementById('teacher-screen').classList.remove('hidden');
+      switchTeacherTab('homework');
+    };
+    window.exitTeacherMode = () => {
+      document.getElementById('teacher-screen').classList.add('hidden');
+      if (state.currentUser) document.getElementById('portal-screen').classList.remove('hidden');
+      else document.getElementById('login-screen').classList.remove('hidden');
+    };
+
+    window.switchTeacherTab = function (tab) {
+      document.querySelectorAll('.teacher-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`teacher-panel-${tab}`)?.classList.remove('hidden');
+      document.querySelectorAll('.t-tab-btn').forEach(b => {
+        b.className = b.dataset.tTab === tab
+          ? 't-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white'
+          : 't-tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800';
+      });
+      if (tab === 'homework') loadTeacherHomeworkEditor();
+      if (tab === 'grades') { refreshTeacherStudentSelect(); loadTeacherStudentExamEditor(); }
+      if (tab === 'students') renderTeacherRoster();
+      if (tab === 'tabs') renderTeacherTabsEditor();
+    };
+
+    window.loadTeacherHomeworkEditor = function () {
+      const grade = document.getElementById('t-hw-grade').value;
+      const hw = state.elemHomework[grade] || { url: DEFAULT_HOMEWORK_URL };
+      document.getElementById('t-hw-url').value = hw.url || DEFAULT_HOMEWORK_URL;
+    };
+    window.saveTeacherHomework = async function () {
+      const grade = document.getElementById('t-hw-grade').value;
+      const url = (document.getElementById('t-hw-url').value || '').trim() || DEFAULT_HOMEWORK_URL;
+      state.elemHomework[grade] = { url };
+      await savePortalData({ elemHomework: state.elemHomework });
+      toast(`${grade} 숙제 앱 URL이 배포되었습니다.`);
+    };
+
+    window.refreshTeacherStudentSelect = function () {
+      const g = document.getElementById('t-grade-select').value;
+      const sel = document.getElementById('t-student-select');
+      const names = state.roster[g] || [];
+      sel.innerHTML = names.length ? names.map(n => `<option value="${n}">${n}</option>`).join('') : '<option value="">학생 없음</option>';
+    };
+    window.loadTeacherStudentExamEditor = function () {
+      const g = document.getElementById('t-grade-select').value;
+      const n = document.getElementById('t-student-select').value;
+      if (!n) return;
+      const rx = state.prescriptions[userKey(g, n)] || {};
+      document.getElementById('t-rx-mock').value = rx.mock || '';
+      document.getElementById('t-rx-school').value = rx.school || '';
+    };
+    window.addTeacherExamRecord = async function () {
+      const g = document.getElementById('t-grade-select').value;
+      const n = document.getElementById('t-student-select').value;
+      if (!n) { toast('학생을 먼저 선택해 주세요.'); return; }
+      const type = document.getElementById('t-exam-type').value;
+      const score = Number(document.getElementById('t-exam-score').value || 0);
+      const title = (document.getElementById('t-exam-title').value || '').trim() || '정기 평가';
+      const wrong = (document.getElementById('t-exam-wrong').value || '').split(',').map(s => s.trim()).filter(Boolean);
+      const key = userKey(g, n);
+      state.exams[key] = state.exams[key] || [];
+      state.exams[key].unshift({ type, score, title, wrong, date: new Date().toISOString().slice(0, 10) });
+      await savePortalData({ exams: state.exams });
+      document.getElementById('t-exam-score').value = '';
+      document.getElementById('t-exam-title').value = '';
+      document.getElementById('t-exam-wrong').value = '';
+      toast(`${n} 학생 시험 기록이 저장되었습니다.`);
+    };
+    window.saveTeacherPrescriptions = async function () {
+      const g = document.getElementById('t-grade-select').value;
+      const n = document.getElementById('t-student-select').value;
+      if (!n) return;
+      const key = userKey(g, n);
+      state.prescriptions[key] = {
+        mock: document.getElementById('t-rx-mock').value,
+        school: document.getElementById('t-rx-school').value,
+      };
+      await savePortalData({ prescriptions: state.prescriptions });
+      toast('처방전이 저장되었습니다.');
+    };
+
+    window.renderTeacherRoster = function () {
+      const g = document.getElementById('t-roster-grade').value;
+      const list = state.roster[g] || [];
+      document.getElementById('t-roster-list').innerHTML = list.length
+        ? list.map(name => {
+            const key = userKey(g, name);
+            const pin = state.pins[key] || DEFAULT_PIN;
+            return `<div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><span class="font-bold">${name} <span class="text-slate-400">(PIN: ${pin})</span></span><div class="flex gap-1.5"><button onclick="resetStudentPin('${g}','${name}')" class="px-2 py-1 rounded bg-amber-100 text-amber-800 font-bold">1111 초기화</button><button onclick="removeStudentFromRoster('${g}','${name}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold">삭제</button></div></div>`;
+          }).join('')
+        : '<p class="text-slate-400">등록된 학생이 없습니다.</p>';
+    };
+    window.addStudentToRoster = async function () {
+      const g = document.getElementById('t-roster-grade').value;
+      const name = (document.getElementById('t-roster-name').value || '').trim();
+      if (!name) return;
+      state.roster[g] = state.roster[g] || [];
+      if (!state.roster[g].includes(name)) state.roster[g].push(name);
+      document.getElementById('t-roster-name').value = '';
+      refreshNameDatalist();
+      renderTeacherRoster();
+      if (db && fsMod) {
+        await fsMod.setDoc(fsMod.doc(db, 'settings', 'classData'), state.roster, { merge: true });
+      }
+      toast(`${g} ${name} 학생이 추가되었습니다.`);
+    };
+    window.removeStudentFromRoster = async function (g, name) {
+      state.roster[g] = (state.roster[g] || []).filter(n => n !== name);
+      refreshNameDatalist();
+      renderTeacherRoster();
+      if (db && fsMod) await fsMod.setDoc(fsMod.doc(db, 'settings', 'classData'), state.roster);
+      toast('학생이 삭제되었습니다.');
+    };
+    window.resetStudentPin = async function (g, name) {
+      state.pins[userKey(g, name)] = DEFAULT_PIN;
+      await savePortalData({ pins: state.pins });
+      renderTeacherRoster();
+      toast(`${name} 학생 PIN이 1111로 초기화되었습니다.`);
+    };
+
+    function renderTeacherTabsEditor() {
+      document.getElementById('t-tabs-list').innerHTML = state.portalTabs.map((t, idx) => `
+        <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+          <span class="font-bold">${t.label} ${t.custom ? `<span class="text-[10px] text-indigo-500">(${t.url || '커스텀'})</span>` : ''}</span>
+          <div class="flex gap-1.5">
+            <button onclick="togglePortalTabVisible(${idx})" class="px-2.5 py-1 rounded bg-slate-200 dark:bg-slate-800 font-bold">${t.visible ? '표시 중' : '숨김'}</button>
+            ${t.custom ? `<button onclick="removePortalTab(${idx})" class="px-2.5 py-1 rounded bg-rose-100 text-rose-700 font-bold">삭제</button>` : ''}
+          </div>
+        </div>`).join('');
+    }
+    window.togglePortalTabVisible = async function (idx) {
+      state.portalTabs[idx].visible = !state.portalTabs[idx].visible;
+      await savePortalData({ portalTabs: state.portalTabs });
+      renderTeacherTabsEditor();
+      if (state.currentUser) renderStudentTabsNav();
+    };
+    window.addCustomPortalTab = async function () {
+      const label = (document.getElementById('t-new-tab-label').value || '').trim();
+      const url = (document.getElementById('t-new-tab-url').value || '').trim();
+      if (!label) return;
+      state.portalTabs.push({ id: 'custom_' + Date.now(), label, visible: true, custom: true, url });
+      document.getElementById('t-new-tab-label').value = '';
+      document.getElementById('t-new-tab-url').value = '';
+      await savePortalData({ portalTabs: state.portalTabs });
+      renderTeacherTabsEditor();
+      if (state.currentUser) renderStudentTabsNav();
+      toast('새 탭이 추가되었습니다.');
+    };
+    window.removePortalTab = async function (idx) {
+      state.portalTabs.splice(idx, 1);
+      await savePortalData({ portalTabs: state.portalTabs });
+      renderTeacherTabsEditor();
+      if (state.currentUser) renderStudentTabsNav();
+    };
+
+    async function initFirebase() {
+      try {
+        const [{ initializeApp }, { getAuth, signInAnonymously }, mod] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'),
+        ]);
+        fsMod = mod;
+        const app = initializeApp(FIREBASE_CONFIG, 'sea-student-portal');
+        const auth = getAuth(app);
+        db = mod.initializeFirestore(app, { experimentalForceLongPolling: true, useFetchStreams: false });
+        await signInAnonymously(auth).catch(() => {});
+
+        mod.onSnapshot(mod.doc(db, 'settings', 'classData'), snap => {
+          if (snap.exists()) {
+            const data = snap.data();
+            GRADES.forEach(g => { state.roster[g] = Array.isArray(data[g]) ? data[g] : []; });
+            refreshNameDatalist();
+          }
+        });
+
+        mod.onSnapshot(mod.doc(db, 'artifacts', 'sea-portal-default', 'public', 'data', 'student_portal', 'main'), snap => {
+          if (snap.exists()) {
+            const d = snap.data();
+            if (d.pins) state.pins = d.pins;
+            if (d.exams) state.exams = d.exams;
+            if (d.prescriptions) state.prescriptions = d.prescriptions;
+            if (d.memos) state.memos = d.memos;
+            if (d.elemHomework) state.elemHomework = d.elemHomework;
+            if (d.elemGameUnlocked) state.elemGameUnlocked = d.elemGameUnlocked;
+            if (Array.isArray(d.portalTabs) && d.portalTabs.length) state.portalTabs = d.portalTabs;
+            const dot = document.getElementById('login-sync-dot');
+            const txt = document.getElementById('login-sync-text');
+            if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+            if (txt) txt.textContent = '실시간 동기화됨';
+            if (state.currentUser) {
+              renderStudentTabsNav();
+              switchStudentTab(state.activeTab);
+            }
+          }
+        });
+      } catch (e) {
+        console.warn('Firebase 초기화 경고:', e);
       }
     }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTheme(true);
+      populateGradeSelects();
+      document.getElementById('login-grade')?.addEventListener('change', refreshNameDatalist);
+      initFirebase();
+    });
   </script>
 </body>
 </html>
