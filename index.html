@@ -128,7 +128,7 @@
       <!-- 1. 오늘 숙제 (상단 배너 제거됨) -->
       <section id="tab-homework" class="student-tab">
         <div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
-          <iframe src="https://realtorgi.github.io/homework" class="portal-frame" loading="lazy"></iframe>
+          <iframe id="homework-frame" title="오늘 숙제" class="portal-frame"></iframe>
         </div>
       </section>
 
@@ -324,6 +324,169 @@
     let currentUser = null;
     let activeTabId = "homework";
 
+    // ==================== 오늘 숙제 자동 로그인 ====================
+    // seafor students에 로그인하면 오늘 숙제(iframe, 같은 realtorigi.github.io 출처)의
+    // '학생 & 학부모 체크인'에 학년·이름을 자동으로 채우고 확인 버튼을 눌러 준다.
+    // standalone homework 앱은 전혀 수정하지 않으며, portal 쪽에서 DOM만 읽고 조작한다.
+    const HOMEWORK_URL = "https://realtorgi.github.io/homework";
+    const HOMEWORK_AUTOLOGIN_TIMEOUT_MS = 30000;
+    const HOMEWORK_AUTOLOGIN_POLL_MS = 250;
+    const homeworkAutoLogin = { timer: null, token: 0, loadHandler: null };
+
+    function stopHomeworkAutoLogin() {
+      homeworkAutoLogin.token++;
+      if (homeworkAutoLogin.timer) {
+        clearInterval(homeworkAutoLogin.timer);
+        homeworkAutoLogin.timer = null;
+      }
+      const frame = document.getElementById("homework-frame");
+      if (frame && homeworkAutoLogin.loadHandler) {
+        frame.removeEventListener("load", homeworkAutoLogin.loadHandler);
+      }
+      homeworkAutoLogin.loadHandler = null;
+    }
+
+    function resetHomeworkFrame() {
+      stopHomeworkAutoLogin();
+      const frame = document.getElementById("homework-frame");
+      if (!frame) return;
+      frame.dataset.autologin = "";
+      frame.src = "about:blank";
+    }
+
+    function startHomeworkAutoLogin(grade, name) {
+      stopHomeworkAutoLogin();
+      const frame = document.getElementById("homework-frame");
+      if (!frame) return;
+      const token = ++homeworkAutoLogin.token;
+      const startedAt = Date.now();
+      let frameLoaded = false;
+      let loadedAt = 0;
+      let clicked = false;
+      let clickedAt = 0;
+
+      frame.dataset.autologin = "loading";
+      frame.src = HOMEWORK_URL;
+
+      const onLoad = () => {
+        if (token !== homeworkAutoLogin.token) return;
+        frameLoaded = true;
+        loadedAt = Date.now();
+      };
+      homeworkAutoLogin.loadHandler = onLoad;
+      frame.addEventListener("load", onLoad);
+
+      const finish = (status) => {
+        if (token !== homeworkAutoLogin.token) return;
+        if (homeworkAutoLogin.timer) {
+          clearInterval(homeworkAutoLogin.timer);
+          homeworkAutoLogin.timer = null;
+        }
+        frame.removeEventListener("load", onLoad);
+        if (homeworkAutoLogin.loadHandler === onLoad) homeworkAutoLogin.loadHandler = null;
+        frame.dataset.autologin = status;
+      };
+
+      const tick = () => {
+        if (token !== homeworkAutoLogin.token) return;
+        if (Date.now() - startedAt > HOMEWORK_AUTOLOGIN_TIMEOUT_MS) {
+          finish(clicked ? "timeout-after-click" : "timeout");
+          return;
+        }
+
+        let doc = null;
+        let win = null;
+        try {
+          doc = frame.contentDocument;
+          win = frame.contentWindow;
+        } catch (e) {
+          doc = null;
+          win = null;
+        }
+
+        // 다른 출처(예: PC에서 파일을 직접 열어 file:// 로 미리볼 때)면 조용히 멈추고 아무것도 하지 않는다.
+        if (!doc || !win) {
+          if (frameLoaded && loadedAt && Date.now() - loadedAt > 1500) finish("cross-origin");
+          return;
+        }
+        if (doc.URL === "about:blank") {
+          frameLoaded = false;
+          loadedAt = 0;
+          return;
+        }
+
+        const homeworkArea = doc.getElementById("homeworkArea");
+        const studentView = doc.getElementById("studentView");
+        const gradeSelect = doc.getElementById("gradeSelect");
+        const nameInput = doc.getElementById("studentNameInput");
+        if (!homeworkArea || !studentView || !gradeSelect || !nameInput) {
+          // 숙제 앱이 아닌 다른 화면이거나 아직 준비되지 않은 경우
+          if (frameLoaded && loadedAt && Date.now() - loadedAt > 1500) finish("page-not-ready");
+          return;
+        }
+
+        // 1) 이미 이 학생으로 체크인이 끝났으면 종료
+        const shownName = doc.getElementById("displayStudentName")?.textContent || "";
+        const shownGrade = (doc.getElementById("displayStudentInfo")?.textContent || "").trim();
+        if (!homeworkArea.classList.contains("hidden") && shownGrade === grade && shownName.includes(name)) {
+          finish("done");
+          return;
+        }
+
+        // 확인을 한 번 눌렀으면 반복 클릭(알림 반복) 없이 결과만 잠깐 기다린다.
+        if (clicked) {
+          if (Date.now() - clickedAt > 2000) finish("clicked-no-change");
+          return;
+        }
+
+        // 2) 숙제 앱이 선생님 모드 등으로 열려 있으면 학생/학부모 모드로 전환
+        if (studentView.classList.contains("hidden")) {
+          try {
+            if (typeof win.switchMode === "function") win.switchMode("student");
+            else studentView.classList.remove("hidden");
+          } catch (e) {}
+        }
+
+        // 3) 학년 목록이 채워질 때까지 기다린다 (homework 스크립트 로드 후 생성)
+        const hasGradeOption = Array.from(gradeSelect.options || []).some(o => o.value === grade);
+        if (!hasGradeOption) return;
+
+        // 4) 학년 선택
+        if (gradeSelect.value !== grade) {
+          try {
+            gradeSelect.value = grade;
+            gradeSelect.dispatchEvent(new win.Event("change", { bubbles: true }));
+          } catch (e) {}
+        }
+        if (gradeSelect.value !== grade) return;
+
+        // 5) 이름 입력
+        if (nameInput.value !== name) {
+          try {
+            const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, "value")?.set;
+            if (setter) setter.call(nameInput, name);
+            else nameInput.value = name;
+            nameInput.dispatchEvent(new win.Event("input", { bubbles: true }));
+            nameInput.dispatchEvent(new win.Event("change", { bubbles: true }));
+          } catch (e) {}
+        }
+        if (nameInput.value.trim() !== name) return;
+
+        // 6) 확인 버튼 클릭 (homework의 checkStudentHomework() 호출)
+        const confirmBtn = doc.querySelector('#studentView button[onclick*="checkStudentHomework"]')
+          || Array.from(doc.querySelectorAll("#studentView button")).find(b => b.textContent.trim() === "확인");
+        if (!confirmBtn) return;
+
+        clicked = true;
+        clickedAt = Date.now();
+        frame.dataset.autologin = "checking-in";
+        try { confirmBtn.click(); } catch (e) {}
+      };
+
+      homeworkAutoLogin.timer = setInterval(tick, HOMEWORK_AUTOLOGIN_POLL_MS);
+      tick();
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -410,6 +573,7 @@
 
       renderStudentTabsNav();
       switchStudentTab("homework");
+      startHomeworkAutoLogin(grade, name);
 
       // 임시 비밀번호(1111)로 로그인 시 바로 비밀번호 변경 모달 표시
       if (pin === DEFAULT_PIN) {
@@ -419,6 +583,7 @@
 
     function logoutStudent() {
       currentUser = null;
+      resetHomeworkFrame();
       document.getElementById("portal-screen").classList.add("hidden");
       document.getElementById("login-screen").classList.remove("hidden");
       document.getElementById("login-pin").value = "";
