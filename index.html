@@ -923,7 +923,7 @@
               <span class="ml-auto text-[11px] font-bold text-slate-400 shrink-0"><span class="when-closed">펼치기</span><span class="when-open">접기</span></span>
             </summary>
             <div class="px-4 pb-4">
-              <div class="text-[12px] sm:text-[13px] leading-relaxed whitespace-pre-line break-words text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">${escapeHtml(text)}</div>
+              <div class="text-[12px] sm:text-[13px] leading-relaxed whitespace-pre-line overflow-x-auto no-scrollbar text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">${escapeHtml(text)}</div>
             </div>
           </details>`;
       };
@@ -969,7 +969,7 @@
               <span class="ml-auto"><span class="when-closed">보기</span><span class="when-open">접기</span></span>
             </summary>
             <div class="px-3 pb-3">
-              <p class="text-[11px] sm:text-xs leading-relaxed break-words text-slate-700 dark:text-slate-200 whitespace-pre-line rounded-lg bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-2.5">${escapeHtml(presc)}</p>
+              <p class="text-[11px] sm:text-xs leading-relaxed overflow-x-auto no-scrollbar text-slate-700 dark:text-slate-200 whitespace-pre-line rounded-lg bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-2.5">${escapeHtml(presc)}</p>
             </div>
           </details>` : "";
 
@@ -987,7 +987,7 @@
                     <span class="text-[11px] font-black text-rose-600 dark:text-rose-300">${escapeHtml(scoresFormatWrongLabel(r.item))}</span>
                     ${r.markEvidence ? `<span class="text-[10px] font-bold text-slate-500 dark:text-slate-400">${escapeHtml(r.markEvidence)}</span>` : ""}
                   </div>
-                  <p class="text-[11px] sm:text-xs leading-relaxed break-words text-slate-700 dark:text-slate-200 whitespace-pre-line">${escapeHtml(r.reason)}</p>
+                  <p class="text-[11px] sm:text-xs leading-relaxed overflow-x-auto no-scrollbar text-slate-700 dark:text-slate-200 whitespace-pre-line">${escapeHtml(r.reason)}</p>
                 </div>`).join("")}
             </div>
           </details>` : "";
