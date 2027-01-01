@@ -36,6 +36,11 @@
         min-height: 440px;
       }
     }
+    details > summary { list-style: none; cursor: pointer; }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary .when-open { display: none; }
+    details[open] > summary .when-open { display: inline; }
+    details[open] > summary .when-closed { display: none; }
   </style>
 </head>
 <body class="min-h-[100dvh] bg-slate-100 dark:bg-[#0B111E] text-slate-900 dark:text-slate-100 transition-colors duration-200">
@@ -139,13 +144,9 @@
         </div>
       </section>
 
-      <!-- 3. 성적 요약 (공사중 비활성화) -->
+      <!-- 3. 성적 요약 (pattern Firestore 직연동 · 로그인한 본인 성적만 표시) -->
       <section id="tab-scores" class="student-tab hidden">
-        <div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-10 sm:p-14 text-center space-y-3 shadow-sm">
-          <div class="text-4xl">🚧</div>
-          <h2 class="text-lg sm:text-xl font-extrabold">성적 요약 기능은 공사중입니다</h2>
-          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">더 편리한 화면으로 준비 중입니다. 잠시 후 다시 이용해 주세요.</p>
-        </div>
+        <div id="scores-root" class="space-y-4"></div>
       </section>
 
       <!-- 4. 질문 · 메모 -->
@@ -263,12 +264,154 @@
       appId: "1:235459471260:web:68c88e054969e020330a59"
     };
 
+    // ── 성적 요약: sea-patten Firestore 읽기 전용 (절대 write 하지 않는다) ──
+    // realtorgi/SEA 레오가 읽는 것과 같은 프로젝트·경로를 재사용한다.
+    //   artifacts/seattle-english-pattern-v1/public/data/students/{docId}
+    const SCORES_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAWDVumJr03-BKDDrGwr5qVhjwav3j6Ov0",
+      authDomain: "sea-patten.firebaseapp.com",
+      projectId: "sea-patten",
+      storageBucket: "sea-patten.firebasestorage.app",
+      messagingSenderId: "417786307737",
+      appId: "1:417786307737:web:dabf32b578e4e0f59e0408"
+    };
+    const SCORES_STUDENTS_PATH = ["artifacts", "seattle-english-pattern-v1", "public", "data", "students"];
+    const SCORES_GRADE_CODE = { "중1": "m1", "중2": "m2", "중3": "m3", "고1": "g1", "고2": "g2", "고3": "g3" };
+
+    let scoresDbPromise = null;
+    let fbModules = null;
+
+    function scoresNormalizeToken(v) {
+      return String(v ?? "").normalize("NFC").replace(/\s+/g, "").trim();
+    }
+
+    function scoresDetectExamType(title) {
+      const t = String(title || "").toLowerCase();
+      return /(중간|기말|내신|정기고사|1학기|2학기|수행평가)/.test(t) ? "school" : "mock";
+    }
+
+    // Firestore 문서에서 화면에 보여 줄 필드만 골라 복사한다.
+    // (pin·pinChanged 같은 민감/불필요 필드는 절대 밖으로 내보내지 않는다.)
+    function scoresSanitizeStudent(docData, docId, fallbackGradeLabel) {
+      const src = (docData && typeof docData === "object") ? docData : {};
+      const toText = (v) => (typeof v === "string" ? v : "");
+      const toNumOrNull = (v) => {
+        if (v === null || v === undefined || v === "") return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
+      const examsRaw = Array.isArray(src.exams) ? src.exams : [];
+      const exams = examsRaw.filter(ex => ex && typeof ex === "object").map((ex) => {
+        const scoreNum = toNumOrNull(ex.score);
+        const tierNum = Number(ex.examGrade);
+        const hasTier = ex.examGrade !== "" && ex.examGrade !== null && ex.examGrade !== undefined && Number.isInteger(tierNum) && tierNum >= 1 && tierNum <= 9;
+        const wrongs = Array.isArray(ex.wrongNumbers)
+          ? ex.wrongNumbers.map(w => (typeof w === "number" ? w : String(w ?? "").trim())).filter(w => w !== "" && w !== null)
+          : [];
+        const reasons = Array.isArray(ex.itemReasons)
+          ? ex.itemReasons.filter(r => r && typeof r === "object").map(r => ({
+              item: String(r.item ?? "").trim(),
+              reason: toText(r.reason) || (r.reason == null ? "" : String(r.reason)),
+              markEvidence: toText(r.markEvidence)
+            }))
+          : [];
+        return {
+          id: ex.id ?? null,
+          title: toText(ex.title),
+          examType: (ex.examType === "school" || ex.examType === "mock") ? ex.examType : scoresDetectExamType(ex.title),
+          score: scoreNum,
+          examGrade: hasTier ? tierNum : null,
+          wrongNumbers: wrongs,
+          itemReasons: reasons,
+          prescriptionSummary: toText(ex.prescriptionSummary),
+          analyzedAt: toText(ex.analyzedAt),
+          analysisOrigin: toText(ex.analysisOrigin),
+          year: toNumOrNull(ex.year),
+          semester: toText(ex.semester),
+          termExam: toText(ex.termExam),
+          month: toNumOrNull(ex.month)
+        };
+      });
+      return {
+        id: String(docId ?? ""),
+        name: toText(src.name),
+        grade: toText(src.grade),
+        gradeLabel: toText(src.gradeLabel) || String(fallbackGradeLabel || ""),
+        mockMemo: toText(src.mockMemo),
+        schoolMemo: toText(src.schoolMemo),
+        memo: toText(src.memo),
+        exams
+      };
+    }
+
+    function getScoresDb() {
+      if (scoresDbPromise) return scoresDbPromise;
+      scoresDbPromise = (async () => {
+        if (!fbModules) throw new Error("Firebase 모듈을 불러오지 못했습니다.");
+        const { appMod, authMod, storeMod } = fbModules;
+        const appName = "sea-student-scores";
+        const existing = appMod.getApps().find(a => a.name === appName);
+        const scoresApp = existing || appMod.initializeApp(SCORES_FIREBASE_CONFIG, appName);
+        let scoresDb;
+        try { scoresDb = storeMod.initializeFirestore(scoresApp, { experimentalForceLongPolling: true, useFetchStreams: false }); }
+        catch (e) { scoresDb = storeMod.getFirestore(scoresApp); }
+        try {
+          const scoresAuth = authMod.getAuth(scoresApp);
+          await authMod.signInAnonymously(scoresAuth);
+        } catch (e) {
+          console.warn("성적 클라우드 익명 인증 경고:", e);
+        }
+        return scoresDb;
+      })().catch(err => { scoresDbPromise = null; throw err; });
+      return scoresDbPromise;
+    }
+
+    // 로그인한 학생 본인 문서 1건만 읽어 돌려준다. 다른 학생 데이터는 읽지도, 렌더하지도 않는다.
+    async function fetchOwnPatternStudent(gradeLabel, name) {
+      const grade = String(gradeLabel || "").trim();
+      const gradeCode = SCORES_GRADE_CODE[grade];
+      const safeName = scoresNormalizeToken(name);
+      if (!gradeCode || !safeName) return { status: "empty" };
+      const scoresDb = await getScoresDb();
+      const { storeMod } = fbModules;
+      const colRef = storeMod.collection(scoresDb, ...SCORES_STUDENTS_PATH);
+      const queryName = String(name || "").trim();
+      const matchesOwn = (docData) => {
+        const docName = scoresNormalizeToken(docData && docData.name);
+        const docGradeCode = String((docData && docData.grade) || "").trim();
+        const docGradeLabel = scoresNormalizeToken(docData && docData.gradeLabel);
+        return docName === safeName && (docGradeCode === gradeCode || docGradeLabel === scoresNormalizeToken(grade));
+      };
+
+      // 1) 이름 + 학년 라벨이 모두 같은 문서만 질의
+      let snap = await storeMod.getDocs(storeMod.query(colRef, storeMod.where("name", "==", queryName), storeMod.where("gradeLabel", "==", grade)));
+      let found = [];
+      snap.forEach(d => { const data = d.data() || {}; if (matchesOwn(data)) found.push({ id: d.id, data }); });
+
+      // 2) gradeLabel 필드가 없는 문서 등 예외 상황: 같은 이름 문서 중에서 본인 학년과 엄격히 일치하는 것만 고른다
+      if (!found.length) {
+        snap = await storeMod.getDocs(storeMod.query(colRef, storeMod.where("name", "==", queryName)));
+        snap.forEach(d => { const data = d.data() || {}; if (matchesOwn(data)) found.push({ id: d.id, data }); });
+      }
+
+      if (!found.length) return { status: "empty" };
+      const own = found[0];
+      return { status: "ok", student: scoresSanitizeStudent(own.data, own.id, grade) };
+    }
+
     try {
-      const [{ initializeApp }, { getAuth, signInAnonymously }, { initializeFirestore, doc, onSnapshot, setDoc }] = await Promise.all([
+      const [{ initializeApp, getApps }, { getAuth, signInAnonymously }, { initializeFirestore, getFirestore, doc, onSnapshot, setDoc, collection, query, where, getDocs }] = await Promise.all([
         import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
         import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
         import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
       ]);
+      fbModules = {
+        appMod: { initializeApp, getApps },
+        authMod: { getAuth, signInAnonymously },
+        storeMod: { initializeFirestore, getFirestore, doc, setDoc, collection, query, where, getDocs }
+      };
+      window.seaPatternScores = { fetchOwnDocument: fetchOwnPatternStudent };
+
       const app = initializeApp(FIREBASE_CONFIG, "sea-student-portal");
       const auth = getAuth(app);
       const db = initializeFirestore(app, { experimentalForceLongPolling: true, useFetchStreams: false });
@@ -487,6 +630,401 @@
       tick();
     }
 
+    // ==================== 성적 요약 (realtorgi/pattern · sea-patten Firestore 읽기 전용) ====================
+    // seaforstudents 로그인 정보(학년·이름)로 본인 문서 1건만 읽어 성적 리포트를 그린다.
+    const SCORES_EMPTY_MESSAGE = "아직 등록된 성적 데이터가 없습니다. (선생님께 문의해 주세요.)";
+    let scoresState = { key: null, status: "idle", student: null, filter: "all", error: "" };
+
+    function resetStudentScores() {
+      scoresState = { key: null, status: "idle", student: null, filter: "all", error: "" };
+      const root = document.getElementById("scores-root");
+      if (root) root.innerHTML = "";
+    }
+
+    function scoresFormatWrongLabel(item) {
+      const s = String(item ?? "").trim();
+      if (!s) return "";
+      return s.endsWith("번") ? s : `${s}번`;
+    }
+
+    function scoresFormatScore(score) {
+      if (score === null || score === undefined || score === "") return "-";
+      const n = Number(score);
+      if (!Number.isFinite(n)) return "-";
+      return `${Number.isInteger(n) ? n : n.toFixed(1)}점`;
+    }
+
+    function scoresHasScore(exam) {
+      if (!exam) return false;
+      const raw = exam.score;
+      if (raw === null || raw === undefined || raw === "") return false;
+      const n = Number(raw);
+      return Number.isFinite(n) && n > 0;
+    }
+
+    function scoresChronologyKey(exam) {
+      const type = exam?.examType === "school" ? "school" : "mock";
+      const title = String(exam?.title || "");
+      const ym = title.match(/(20\d{2})/);
+      const year = Number(exam?.year) || (ym ? parseInt(ym[1], 10) : 0);
+      if (type === "school") {
+        const sem = /2\s*학기/.test(title) ? 2 : 1;
+        const term = /기말/.test(title) ? 2 : 1;
+        return [year, sem, term];
+      }
+      const mm = title.match(/(\d{1,2})\s*월/);
+      const month = Number(exam?.month) || (mm ? parseInt(mm[1], 10) : 0);
+      return [year, 0, month];
+    }
+
+    function scoresSortAscending(exams) {
+      return (Array.isArray(exams) ? exams : [])
+        .map((exam, idx) => ({ exam, idx, key: scoresChronologyKey(exam) }))
+        .sort((a, b) => {
+          const len = Math.max(a.key.length, b.key.length);
+          for (let i = 0; i < len; i++) {
+            const diff = (Number(a.key[i]) || 0) - (Number(b.key[i]) || 0);
+            if (diff !== 0) return diff;
+          }
+          return a.idx - b.idx;
+        })
+        .map(entry => entry.exam);
+    }
+
+    function scoresCalcStats(list) {
+      const exams = Array.isArray(list) ? list : [];
+      const scored = exams.filter(scoresHasScore);
+      if (!scored.length) return { count: exams.length, scoredCount: 0, avgText: "-", maxText: "-", latest: null };
+      const sum = scored.reduce((acc, ex) => acc + Number(ex.score), 0);
+      const max = Math.max(...scored.map(ex => Number(ex.score)));
+      return {
+        count: exams.length,
+        scoredCount: scored.length,
+        avgText: `${(sum / scored.length).toFixed(1)}점`,
+        maxText: `${Number.isInteger(max) ? max : max.toFixed(1)}점`,
+        latest: scored[scored.length - 1]
+      };
+    }
+
+    // 예전 통합 memo 필드만 있는 경우 pattern 앱과 같은 규칙으로 모의/내신 처방전을 나눈다.
+    function scoresResolveMemos(student) {
+      let mockMemo = String(student?.mockMemo || "").trim();
+      let schoolMemo = String(student?.schoolMemo || "").trim();
+      const legacy = String(student?.memo || "").trim();
+      if (!mockMemo && !schoolMemo && legacy) {
+        const hasMock = /모의고사/.test(legacy);
+        const hasSchool = /내신고사|중간고사|기말고사/.test(legacy);
+        if (hasMock && hasSchool) {
+          const blocks = legacy.split(/(?=■\s*\[)/);
+          const mBlocks = [];
+          const sBlocks = [];
+          blocks.forEach(b => {
+            if (/내신고사|중간고사|기말고사/.test(b)) sBlocks.push(b.trim());
+            else mBlocks.push(b.trim());
+          });
+          mockMemo = mBlocks.join("\n\n").trim();
+          schoolMemo = sBlocks.join("\n\n").trim();
+        } else if (hasSchool && !hasMock) {
+          schoolMemo = legacy;
+        } else {
+          mockMemo = legacy;
+        }
+      }
+      return { mockMemo, schoolMemo };
+    }
+
+    function scoresFormatAnalyzedDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "";
+      try {
+        return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric" }).format(d);
+      } catch (e) {
+        return d.toISOString().slice(0, 10);
+      }
+    }
+
+    function setScoresFilter(filter) {
+      if (!["all", "mock", "school"].includes(filter)) return;
+      if (scoresState.status !== "ok") return;
+      scoresState.filter = filter;
+      renderScoresTab();
+    }
+
+    async function loadStudentScores(force = false) {
+      if (!currentUser) return;
+      const key = userKey(currentUser.grade, currentUser.name);
+      if (!force && scoresState.key === key && ["loading", "ok", "empty"].includes(scoresState.status)) return;
+      const prevFilter = scoresState.key === key ? scoresState.filter : "all";
+      scoresState = { key, status: "loading", student: null, filter: prevFilter, error: "" };
+      renderScoresTab();
+
+      const api = window.seaPatternScores;
+      if (!api || typeof api.fetchOwnDocument !== "function") {
+        scoresState.status = "error";
+        scoresState.error = "성적 클라우드 연결이 준비되지 않았습니다. (Firebase 모듈 로드 실패 또는 오프라인)";
+        renderScoresTab();
+        return;
+      }
+
+      let res;
+      try {
+        res = await api.fetchOwnDocument(currentUser.grade, currentUser.name);
+      } catch (err) {
+        res = {
+          status: "error",
+          message: err ? `${err.code ? `[${err.code}] ` : ""}${err.message || String(err)}`.trim() : "알 수 없는 오류"
+        };
+      }
+      // 응답을 기다리는 사이 로그아웃했거나 다른 학생으로 로그인했으면 결과를 버린다.
+      if (!currentUser || userKey(currentUser.grade, currentUser.name) !== key) return;
+
+      if (res && res.status === "ok" && res.student) {
+        scoresState.status = "ok";
+        scoresState.student = res.student;
+      } else if (res && res.status === "empty") {
+        scoresState.status = "empty";
+      } else {
+        scoresState.status = "error";
+        scoresState.error = (res && res.message) ? res.message : "알 수 없는 오류가 발생했습니다.";
+      }
+      renderScoresTab();
+    }
+
+    function renderScoresTab() {
+      const root = document.getElementById("scores-root");
+      if (!root) return;
+      if (!currentUser) { root.innerHTML = ""; return; }
+      const st = scoresState;
+
+      if (st.status === "loading" || st.status === "idle") {
+        root.innerHTML = `
+          <div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center space-y-2 shadow-sm">
+            <div class="text-2xl animate-pulse">📊</div>
+            <p class="text-sm font-bold text-slate-500 dark:text-slate-300">성적 데이터를 불러오는 중...</p>
+          </div>`;
+        return;
+      }
+
+      if (st.status === "error") {
+        root.innerHTML = `
+          <div class="bg-white dark:bg-[#131C31] border border-rose-300 dark:border-rose-800/70 rounded-2xl p-6 sm:p-8 text-center space-y-3 shadow-sm">
+            <div class="text-3xl">⚠️</div>
+            <h2 class="text-base sm:text-lg font-extrabold text-rose-600 dark:text-rose-300">성적 데이터를 불러오지 못했습니다</h2>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 break-words whitespace-pre-line">${escapeHtml(st.error || "알 수 없는 오류")}</p>
+            <button type="button" onclick="loadStudentScores(true)" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold touch-manipulation">다시 불러오기</button>
+          </div>`;
+        return;
+      }
+
+      if (st.status === "empty") {
+        root.innerHTML = `
+          <div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-10 sm:p-14 text-center space-y-3 shadow-sm">
+            <div class="text-4xl">📭</div>
+            <h2 class="text-sm sm:text-base font-extrabold leading-relaxed">${escapeHtml(SCORES_EMPTY_MESSAGE)}</h2>
+          </div>`;
+        return;
+      }
+
+      const student = st.student || {};
+      const examsAsc = scoresSortAscending(student.exams || []);
+      const mockAsc = examsAsc.filter(e => e.examType === "mock");
+      const schoolAsc = examsAsc.filter(e => e.examType === "school");
+      const overall = scoresCalcStats(examsAsc);
+      const mockStats = scoresCalcStats(mockAsc);
+      const schoolStats = scoresCalcStats(schoolAsc);
+      const filter = st.filter;
+
+      const gradeLabel = String(student.gradeLabel || currentUser.grade || "").trim();
+      const displayName = String(student.name || currentUser.name || "").trim();
+
+      // ── 상단 요약 카드 ──
+      const latest = overall.latest;
+      const latestTierBadge = latest && latest.examGrade ? `<span class="ml-1 align-middle px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-700 dark:text-amber-300 border border-amber-400/40 text-[10px] font-black">${latest.examGrade}등급</span>` : "";
+      const latestGradeExam = [...examsAsc].reverse().find(e => e.examGrade && scoresHasScore(e)) || null;
+      const avgParts = [];
+      if (mockStats.scoredCount) avgParts.push(`모의 ${mockStats.avgText}`);
+      if (schoolStats.scoredCount) avgParts.push(`내신 ${schoolStats.avgText}`);
+      const tileCls = "rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-3 space-y-1";
+      const tileLabelCls = "text-[10px] sm:text-[11px] font-extrabold text-slate-500 dark:text-slate-400";
+      const tileValueCls = "text-lg sm:text-xl font-black leading-none";
+      const tileSubCls = "text-[10px] sm:text-[11px] font-bold text-slate-500 dark:text-slate-400 leading-snug break-keep";
+
+      const summaryHtml = `
+        <div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[11px] font-extrabold shrink-0">${escapeHtml(gradeLabel)}</span>
+              <h2 class="text-lg sm:text-xl font-black truncate">${escapeHtml(displayName)} <span class="text-xs sm:text-sm font-bold text-slate-500 dark:text-slate-400">성적 요약</span></h2>
+            </div>
+            <button type="button" onclick="loadStudentScores(true)" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-bold touch-manipulation shrink-0">↻ 새로고침</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+            <div class="${tileCls}">
+              <p class="${tileLabelCls}">총 회차</p>
+              <p class="${tileValueCls}">${overall.count}회</p>
+              <p class="${tileSubCls}">모의 ${mockAsc.length} · 내신 ${schoolAsc.length}</p>
+            </div>
+            <div class="${tileCls}">
+              <p class="${tileLabelCls}">최근 점수</p>
+              <p class="${tileValueCls} text-indigo-600 dark:text-indigo-300">${escapeHtml(latest ? scoresFormatScore(latest.score) : "-")}${latestTierBadge}</p>
+              <p class="${tileSubCls}">${escapeHtml(latest ? (latest.title || "최근 시험") : "기록 없음")}</p>
+            </div>
+            <div class="${tileCls}">
+              <p class="${tileLabelCls}">최근 등급</p>
+              <p class="${tileValueCls} text-amber-600 dark:text-amber-300">${latestGradeExam ? `${latestGradeExam.examGrade}등급` : "-"}</p>
+              <p class="${tileSubCls}">${escapeHtml(latestGradeExam ? (latestGradeExam.title || "등급 기록") : "등급 기록 없음")}</p>
+            </div>
+            <div class="${tileCls}">
+              <p class="${tileLabelCls}">평균 점수</p>
+              <p class="${tileValueCls}">${escapeHtml(overall.avgText)}</p>
+              <p class="${tileSubCls}">${escapeHtml(avgParts.length ? avgParts.join(" · ") : "기록 없음")}</p>
+            </div>
+          </div>
+        </div>`;
+
+      // ── 필터 탭 ──
+      const filterBtn = (id, label, count) => {
+        const active = filter === id;
+        const cls = active
+          ? "bg-indigo-600 text-white shadow shadow-indigo-600/30"
+          : "bg-white dark:bg-[#131C31] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800";
+        return `<button type="button" onclick="setScoresFilter('${id}')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition touch-manipulation ${cls}">${label} <span class="opacity-70">${count}</span></button>`;
+      };
+      const filterHtml = `
+        <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+          ${filterBtn("all", "전체", examsAsc.length)}
+          ${filterBtn("mock", "모의고사", mockAsc.length)}
+          ${filterBtn("school", "내신고사", schoolAsc.length)}
+        </div>`;
+
+      // ── 누적 분석 · 처방전 메모 (mockMemo / schoolMemo, 없으면 memo 분리) ──
+      const memos = scoresResolveMemos(student);
+      const memoBlocks = [];
+      if ((filter === "all" || filter === "mock") && memos.mockMemo) {
+        memoBlocks.push({ icon: "📘", label: "모의고사 맞춤 처방전", color: "indigo", text: memos.mockMemo });
+      }
+      if ((filter === "all" || filter === "school") && memos.schoolMemo) {
+        memoBlocks.push({ icon: "📗", label: "내신고사 맞춤 처방전", color: "emerald", text: memos.schoolMemo });
+      }
+      const renderMemoCard = (block) => {
+        const text = String(block.text || "");
+        const long = text.length > 700;
+        const preview = text.replace(/\s+/g, " ").trim().slice(0, 80);
+        const border = block.color === "emerald" ? "border-emerald-300/70 dark:border-emerald-800/70" : "border-indigo-300/70 dark:border-indigo-800/70";
+        const badge = block.color === "emerald" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300";
+        return `
+          <details ${long ? "" : "open"} class="bg-white dark:bg-[#131C31] border ${border} rounded-2xl shadow-sm overflow-hidden">
+            <summary class="px-4 py-3 flex items-center gap-2 select-none">
+              <span class="px-2 py-0.5 rounded-full ${badge} text-[11px] font-extrabold shrink-0">${block.icon} ${block.label}</span>
+              ${long ? `<span class="text-[11px] text-slate-400 truncate">${escapeHtml(preview)}…</span>` : ""}
+              <span class="ml-auto text-[11px] font-bold text-slate-400 shrink-0"><span class="when-closed">펼치기</span><span class="when-open">접기</span></span>
+            </summary>
+            <div class="px-4 pb-4">
+              <div class="text-[12px] sm:text-[13px] leading-relaxed whitespace-pre-line text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">${escapeHtml(text)}</div>
+            </div>
+          </details>`;
+      };
+      const memoHtml = memoBlocks.length ? `
+        <div class="space-y-2">
+          <h2 class="text-sm sm:text-base font-extrabold px-1">🧭 오답 분석 · 학습 처방전</h2>
+          <div class="space-y-2">${memoBlocks.map(renderMemoCard).join("")}</div>
+        </div>` : "";
+
+      // ── 회차별 성적 카드 (최신순) ──
+      const listAsc = filter === "mock" ? mockAsc : (filter === "school" ? schoolAsc : examsAsc);
+      const listDesc = [...listAsc].reverse();
+      const listStats = scoresCalcStats(listAsc);
+
+      const renderExamCard = (exam) => {
+        const isSchool = exam.examType === "school";
+        const typeBadge = isSchool
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-[10px] font-extrabold">내신고사</span>`
+          : `<span class="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 text-[10px] font-extrabold">모의고사</span>`;
+        const borderCls = isSchool ? "border-slate-200 dark:border-emerald-900/60" : "border-slate-200 dark:border-indigo-900/60";
+        const scoreCls = isSchool ? "text-emerald-600 dark:text-emerald-300" : "text-indigo-600 dark:text-indigo-300";
+        const gradeBadge = exam.examGrade
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-700 dark:text-amber-300 border border-amber-400/40 text-[11px] font-black">${exam.examGrade}등급</span>`
+          : "";
+        const wrongs = Array.isArray(exam.wrongNumbers) ? exam.wrongNumbers : [];
+        const wrongHtml = wrongs.length
+          ? `<div class="flex items-start gap-2">
+               <span class="text-[11px] font-extrabold text-rose-600 dark:text-rose-300 shrink-0 mt-0.5">틀린 문항</span>
+               <div class="flex flex-wrap gap-1">${wrongs.map(w => `<span class="px-1.5 py-0.5 rounded-md bg-rose-500/10 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 text-[11px] font-bold">${escapeHtml(scoresFormatWrongLabel(w))}</span>`).join("")}</div>
+             </div>`
+          : `<div class="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400">${Number(exam.score) === 100 ? "만점 · 오답 없음" : "오답 없음"}</div>`;
+
+        const metaBits = [];
+        const analyzedDate = scoresFormatAnalyzedDate(exam.analyzedAt);
+        if (analyzedDate) metaBits.push(`<span class="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold">시험지 분석 ${escapeHtml(analyzedDate)}</span>`);
+        if (exam.analysisOrigin === "ai") metaBits.push(`<span class="px-1.5 py-0.5 rounded-md bg-violet-500/10 text-violet-600 dark:text-violet-300 text-[10px] font-bold">AI 분석</span>`);
+
+        const presc = String(exam.prescriptionSummary || "").trim();
+        const prescHtml = presc ? `
+          <details class="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+            <summary class="px-3 py-2 text-[11px] font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-2">
+              <span>📝 이 회차 분석 요약</span>
+              <span class="ml-auto"><span class="when-closed">보기</span><span class="when-open">접기</span></span>
+            </summary>
+            <div class="px-3 pb-3">
+              <p class="text-[11px] sm:text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-line rounded-lg bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-2.5">${escapeHtml(presc)}</p>
+            </div>
+          </details>` : "";
+
+        const reasons = Array.isArray(exam.itemReasons) ? exam.itemReasons : [];
+        const reasonsHtml = reasons.length ? `
+          <details class="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+            <summary class="px-3 py-2 text-[11px] font-extrabold text-slate-600 dark:text-slate-300 flex items-center gap-2">
+              <span>🔎 오답 문항별 분석</span><span class="text-slate-400">(${reasons.length}건)</span>
+              <span class="ml-auto"><span class="when-closed">보기</span><span class="when-open">접기</span></span>
+            </summary>
+            <div class="px-3 pb-3 space-y-2">
+              ${reasons.map(r => `
+                <div class="rounded-lg bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 p-2.5 space-y-1">
+                  <div class="flex items-center flex-wrap gap-1.5">
+                    <span class="text-[11px] font-black text-rose-600 dark:text-rose-300">${escapeHtml(scoresFormatWrongLabel(r.item))}</span>
+                    ${r.markEvidence ? `<span class="text-[10px] font-bold text-slate-500 dark:text-slate-400">${escapeHtml(r.markEvidence)}</span>` : ""}
+                  </div>
+                  <p class="text-[11px] sm:text-xs leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-line">${escapeHtml(r.reason)}</p>
+                </div>`).join("")}
+            </div>
+          </details>` : "";
+
+        return `
+          <article class="bg-white dark:bg-[#131C31] border ${borderCls} rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${typeBadge}
+                  <h3 class="text-sm sm:text-base font-extrabold leading-snug">${escapeHtml(exam.title || "시험")}</h3>
+                </div>
+                ${metaBits.length ? `<div class="flex flex-wrap items-center gap-1">${metaBits.join("")}</div>` : ""}
+              </div>
+              <div class="text-right shrink-0 space-y-1">
+                <div class="text-2xl sm:text-[26px] font-black leading-none ${scoreCls}">${escapeHtml(scoresFormatScore(exam.score))}</div>
+                ${gradeBadge}
+              </div>
+            </div>
+            ${wrongHtml}
+            ${prescHtml}
+            ${reasonsHtml}
+          </article>`;
+      };
+
+      const listHtml = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2 px-1">
+            <h2 class="text-sm sm:text-base font-extrabold">📚 회차별 성적 <span class="text-xs font-bold text-slate-400">(${listStats.count}회)</span></h2>
+            <span class="text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">${listStats.scoredCount ? `평균 ${escapeHtml(listStats.avgText)} · 최고 ${escapeHtml(listStats.maxText)}` : ""}</span>
+          </div>
+          ${listDesc.length
+            ? listDesc.map(renderExamCard).join("")
+            : `<div class="bg-white dark:bg-[#131C31] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">선택한 구분에 해당하는 시험 기록이 없습니다.</div>`}
+        </div>`;
+
+      root.innerHTML = `${summaryHtml}${filterHtml}${memoHtml}${listHtml}`;
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -570,6 +1108,7 @@
       document.getElementById("portal-screen").classList.remove("hidden");
       document.getElementById("portal-user-badge").textContent = `${grade} · ${name}`;
       document.getElementById("student-memo-input").value = state.memos[key] || "";
+      resetStudentScores();
 
       renderStudentTabsNav();
       switchStudentTab("homework");
@@ -584,6 +1123,7 @@
     function logoutStudent() {
       currentUser = null;
       resetHomeworkFrame();
+      resetStudentScores();
       document.getElementById("portal-screen").classList.add("hidden");
       document.getElementById("login-screen").classList.remove("hidden");
       document.getElementById("login-pin").value = "";
@@ -597,20 +1137,12 @@
         activeTabId = visibleTabs[0]?.id || "homework";
       }
       nav.innerHTML = visibleTabs.map(t => {
-        const isDisabled = t.id === "scores";
         const active = t.id === activeTabId;
-        if (isDisabled) {
-          return `<button type="button" disabled class="px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap opacity-50 cursor-not-allowed text-slate-400 dark:text-slate-500 border border-dashed border-slate-300 dark:border-slate-700">${escapeHtml(t.label)} <span class="ml-1 text-[10px] text-amber-500">공사중</span></button>`;
-        }
-        return `<button onclick="switchStudentTab('${t.id}')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition touch-manipulation ${active ? "bg-indigo-600 text-white" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"}">${escapeHtml(t.label)}</button>`;
+        return `<button type="button" onclick="switchStudentTab('${t.id}')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition touch-manipulation ${active ? "bg-indigo-600 text-white shadow shadow-indigo-600/30" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"}">${escapeHtml(t.label)}</button>`;
       }).join("");
     }
 
     function switchStudentTab(tabId) {
-      if (tabId === "scores") {
-        showToast("성적 요약 기능은 현재 공사중입니다.");
-        return;
-      }
       activeTabId = tabId;
       renderStudentTabsNav();
       document.querySelectorAll(".student-tab").forEach(el => el.classList.add("hidden"));
@@ -622,6 +1154,7 @@
       } else {
         document.getElementById(`tab-${tabId}`)?.classList.remove("hidden");
       }
+      if (tabId === "scores") loadStudentScores();
     }
 
     function saveStudentMemo() {
