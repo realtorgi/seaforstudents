@@ -411,6 +411,8 @@
         storeMod: { initializeFirestore, getFirestore, doc, setDoc, collection, query, where, getDocs }
       };
       window.seaPatternScores = { fetchOwnDocument: fetchOwnPatternStudent };
+      // 성적 탭을 처음 누를 때 빠르게 뜨도록 sea-patten 연결을 미리 예열해 둔다(읽기 전용).
+      getScoresDb().catch((err) => console.warn("성적 클라우드 예열 실패:", err));
 
       const app = initializeApp(FIREBASE_CONFIG, "sea-student-portal");
       const auth = getAuth(app);
@@ -1113,6 +1115,7 @@
       renderStudentTabsNav();
       switchStudentTab("homework");
       startHomeworkAutoLogin(grade, name);
+      loadStudentScores(); // 성적 요약 탭을 누르면 곧바로 보이도록 본인 성적만 미리 불러 둔다
 
       // 임시 비밀번호(1111)로 로그인 시 바로 비밀번호 변경 모달 표시
       if (pin === DEFAULT_PIN) {
