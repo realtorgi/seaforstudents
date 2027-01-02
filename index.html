@@ -400,7 +400,7 @@
     }
 
     try {
-      const [{ initializeApp, getApps }, { getAuth, signInAnonymously }, { initializeFirestore, getFirestore, doc, onSnapshot, setDoc, collection, query, where, getDocs }] = await Promise.all([
+      const [{ initializeApp, getApps }, { getAuth, signInAnonymously }, { initializeFirestore, getFirestore, doc, getDoc, onSnapshot, setDoc, collection, query, where, getDocs }] = await Promise.all([
         import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
         import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
         import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
@@ -408,7 +408,7 @@
       fbModules = {
         appMod: { initializeApp, getApps },
         authMod: { getAuth, signInAnonymously },
-        storeMod: { initializeFirestore, getFirestore, doc, setDoc, collection, query, where, getDocs }
+        storeMod: { initializeFirestore, getFirestore, doc, getDoc, setDoc, collection, query, where, getDocs }
       };
       window.seaPatternScores = { fetchOwnDocument: fetchOwnPatternStudent };
       // 성적 탭을 처음 누를 때 빠르게 뜨도록 sea-patten 연결을 미리 예열해 둔다(읽기 전용).
@@ -418,6 +418,18 @@
       const auth = getAuth(app);
       const db = initializeFirestore(app, { experimentalForceLongPolling: true, useFetchStreams: false });
       await signInAnonymously(auth).catch(() => {});
+
+      // ── 동적 명단: homework 명단 문서(seattlegi · settings/classData)를 읽기 전용(getDoc)으로 불러와 병합 ──
+      // 불러오기 전·실패·오프라인에서는 페이지 기본 명단(STUDENT_ROSTER 폴백)으로 그대로 동작한다.
+      // 이 문서에는 절대 쓰지 않는다(읽기 전용). 신입생이 등록되면 코드 수정 없이 드롭다운에 바로 뜬다.
+      try {
+        const rosterSnap = await getDoc(doc(db, "settings", "classData"));
+        if (rosterSnap.exists() && typeof window.applyCloudRoster === "function") {
+          window.applyCloudRoster(rosterSnap.data() || {});
+        }
+      } catch (rosterErr) {
+        console.warn("동적 명단 불러오기 실패(오프라인 폴백 사용):", rosterErr);
+      }
 
       const portalStateRef = doc(db, "artifacts", "sea-portal-default", "public", "data", "sea_portal", "student_portal_state");
 
@@ -446,7 +458,7 @@
     const DEFAULT_PIN = "1111";
     const STORAGE_KEY = "sea_student_portal_v2";
 
-    // 학년별 학생 명단
+    // 학년별 학생 명단 — 오프라인 폴백 (클라우드 명단을 못 읽거나 불러오기 전에 쓰는 기본값)
     const STUDENT_ROSTER = {
       "초5": [],
       "초6": ["John", "Doyun", "Jia"],
@@ -456,6 +468,100 @@
       "고1": ["수현", "태욱", "나경", "소연"],
       "고2": ["동현", "규민"],
       "고3": []
+    };
+
+    // ==================== 동적 명단 (seattlegi homework settings/classData · 읽기 전용) ====================
+    // 앱 시작 시 모듈 스크립트가 homework 명단 문서를 읽어 window.applyCloudRoster(data)로 넘겨준다.
+    // 폴백(STUDENT_ROSTER)과 합쳐 이름+학년 중복을 제거하고 학년·이름 순으로 정렬한다.
+    // 응답이 도착하기 전이나 실패 시에는 폴백 명단이 그대로 보이고, 도착하면 이미 선택된 학년·이름은 그대로 둔 채 조용히 최신 명단으로 바꾼다.
+    const ROSTER_GRADE_ORDER = ["초5", "초6", "중1", "중2", "중3", "고1", "고2", "고3"];
+    let cloudRoster = null;          // 클라우드 응답으로 만든 병합 명단 (도착 전에는 null)
+    let fallbackRosterCache = null;  // 폴백 명단을 같은 규칙(중복 제거·정렬)으로 정리한 것
+
+    function rosterGradeRank(g) {
+      const i = ROSTER_GRADE_ORDER.indexOf(String(g));
+      return i === -1 ? 999 : i;
+    }
+    function sortRosterGrades(grades) {
+      return grades.slice().sort((a, b) => {
+        const d = rosterGradeRank(a) - rosterGradeRank(b);
+        return d !== 0 ? d : String(a).localeCompare(String(b), "ko", { numeric: true });
+      });
+    }
+    function rosterNormName(v) {
+      return String(v ?? "").normalize("NFC").replace(/\s+/g, "").trim();
+    }
+    function mergeRoster(fallback, remote) {
+      const merged = {};
+      const add = (gradeRaw, nameRaw) => {
+        const grade = String(gradeRaw ?? "").trim();
+        const name = String(nameRaw ?? "").trim();
+        if (!grade || !name) return;
+        if (!merged[grade]) merged[grade] = [];
+        const key = rosterNormName(name);
+        if (!merged[grade].some(n => rosterNormName(n) === key)) merged[grade].push(name);
+      };
+      const each = (src) => {
+        if (!src || typeof src !== "object") return;
+        Object.keys(src).forEach(g => {
+          const grade = String(g ?? "").trim();
+          if (!grade) return;
+          if (!merged[grade]) merged[grade] = [];
+          const arr = Array.isArray(src[g]) ? src[g] : [];
+          arr.forEach(n => add(grade, n));
+        });
+      };
+      each(fallback);
+      each(remote);
+      const out = {};
+      sortRosterGrades(Object.keys(merged)).forEach(g => {
+        out[g] = merged[g].slice().sort((a, b) => String(a).localeCompare(String(b), "ko", { numeric: true }));
+      });
+      return out;
+    }
+    // 화면·로그인 검증이 함께 쓰는 현재 명단 (클라우드 병합본이 있으면 그것, 없으면 정렬된 폴백)
+    function getFallbackRoster() {
+      if (!fallbackRosterCache) fallbackRosterCache = mergeRoster(STUDENT_ROSTER, null);
+      return fallbackRosterCache;
+    }
+    function getActiveRoster() {
+      return cloudRoster || getFallbackRoster();
+    }
+    // 학년 select 옵션을 명단 기준으로 맞춘다. 기존 선택값과 입력된 이름은 절대 지우지 않는다.
+    function syncLoginGradeOptions() {
+      const sel = document.getElementById("login-grade");
+      if (!sel) return;
+      const prev = sel.value;
+      const grades = sortRosterGrades(Object.keys(getActiveRoster()));
+      const existing = Array.from(sel.options || []).map(o => o.value);
+      const missing = grades.filter(g => !existing.includes(g));
+      if (missing.length) {
+        sel.innerHTML = grades.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
+      }
+      if (prev && Array.from(sel.options || []).some(o => o.value === prev)) sel.value = prev;
+    }
+    // 클라우드 명단 도착 → 병합·정렬 후 조용히 반영 (선택된 학년·입력 중인 이름 유지)
+    function applyCloudRoster(remote) {
+      try {
+        if (!remote || typeof remote !== "object") return false;
+        const merged = mergeRoster(STUDENT_ROSTER, remote);
+        if (!Object.keys(merged).length) return false;
+        cloudRoster = merged;
+        syncLoginGradeOptions();
+        updateStudentDatalist();
+        return true;
+      } catch (e) {
+        console.warn("동적 명단 반영 실패(오프라인 폴백 유지):", e);
+        return false;
+      }
+    }
+    window.applyCloudRoster = applyCloudRoster;
+    window.seaStudentRoster = {
+      merge: mergeRoster,
+      active: getActiveRoster,
+      fallback: STUDENT_ROSTER,
+      cloud: () => cloudRoster,
+      applyCloud: applyCloudRoster
     };
 
     const DEFAULT_TABS = [
@@ -1074,7 +1180,7 @@
 
     function updateStudentDatalist() {
       const grade = document.getElementById("login-grade").value;
-      const list = STUDENT_ROSTER[grade] || [];
+      const list = getActiveRoster()[grade] || [];
       const datalist = document.getElementById("student-name-list");
       datalist.innerHTML = list.map(n => `<option value="${escapeHtml(n)}"></option>`).join("");
     }
@@ -1086,8 +1192,8 @@
       const pin = document.getElementById("login-pin").value.trim();
       const errEl = document.getElementById("login-error");
 
-      // 학년별 명단 검증
-      const allowedNames = STUDENT_ROSTER[grade] || [];
+      // 학년별 명단 검증 (클라우드 homework 명단 병합본, 없으면 폴백)
+      const allowedNames = getActiveRoster()[grade] || [];
       if (!allowedNames.includes(name)) {
         errEl.textContent = "선택한 학년에 해당하지 않는 학생입니다.";
         errEl.classList.remove("hidden");
